@@ -39,10 +39,10 @@ API REST de monitoramento hospitalar -- gestao de pacientes, leitos, sensores e 
 
 | Integracao                  | Proposito                          | Status              |
 |-----------------------------|------------------------------------|---------------------|
-| Dispositivos CoAP           | Envio de leituras dos sensores     | Ativo (ambiente)    |
+| Dispositivos CoAP           | Envio de leituras dos sensores     | Ativo               |
 | Postgres (`db`)             | Persistencia                       | Ativo               |
 
-> O sensor de **ambiente** ja envia leituras via CoAP (`POST /leituras/ambiente`, secao 5.10); o sensor de **paciente** esta em desenvolvimento. A API REST expoe apenas a consulta das leituras (secao 5.9).
+> Os dois nos ja enviam leituras via CoAP (`POST /leituras/ambiente` e `POST /leituras/paciente`, secao 5.10). A API REST expoe apenas a consulta das leituras (secao 5.9).
 
 ## 3. Pre-requisitos
 
@@ -145,14 +145,14 @@ Authorization: Bearer <token>
 
 | Role        | Descricao                                                          | Endpoints cobertos                                   |
 |-------------|--------------------------------------------------------------------|------------------------------------------------------|
-| `ADMIN`     | Gestao de contas e permissoes (usuarios e liberacao de CPFs)       | `/api/v3/usuarios`, `/api/v3/admins`                 |
+| `ADMIN`     | Gestao de contas e permissoes + acesso a todos os recursos         | `/api/v3/**`                                         |
 | `MEDICO`    | Equipe clinica                                                     | `/api/v3/pacientes`, `/api/v3/**/leituras`           |
 | `ENFERMAGEM`| Equipe clinica (mesmo acesso do MEDICO)                            | `/api/v3/pacientes`, `/api/v3/**/leituras`           |
 | `MANUTENCAO`| Manutencao de infraestrutura fisica                                | `/api/v3/leitos`, `/api/v3/**/sensores`              |
 
-> **Obs.:** o `ADMIN` **nao** acessa pacientes, leituras, leitos ou sensores -- cada papel ve so o seu bloco. O papel vem do `cargo` do CPF liberado (`cargo_usuario`: `MEDICO`, `ENFERMAGEM`, `MANUTENCAO`); o administrador logado sempre tem `ADMIN`.
+> **Obs.:** o `ADMIN` tem acesso a **todos** os recursos (inclusive pacientes, leitos, sensores e leituras). Os demais papeis veem apenas o seu bloco: `MEDICO`/`ENFERMAGEM` = pacientes, leituras e leitura de leitos; `MANUTENCAO` = leitos e sensores. O papel vem do `cargo` do CPF liberado (`cargo_usuario`: `MEDICO`, `ENFERMAGEM`, `MANUTENCAO`); o administrador logado sempre tem `ADMIN`.
 >
-> **Leitos:** os `GET` de leitos tambem estao liberados para `MEDICO` e `ENFERMAGEM` (somente leitura); criar/editar/remover continua exclusivo de `MANUTENCAO`.
+> **Leitos:** os `GET` de leitos tambem estao liberados para `MEDICO` e `ENFERMAGEM` (somente leitura); criar/editar/remover fica com `MANUTENCAO` e `ADMIN`.
 
 **Como cada um obtem um papel:**
 
@@ -356,11 +356,11 @@ curl -X POST http://localhost:8080/api/v3/admins \
 
 ---
 
-### 5.6. Pacientes (`MEDICO`, `ENFERMAGEM`)
+### 5.6. Pacientes (`MEDICO`, `ENFERMAGEM`, `ADMIN`)
 
 #### Listar
 
-`GET /api/v3/pacientes` — **MEDICO | ENFERMAGEM**
+`GET /api/v3/pacientes` — **MEDICO | ENFERMAGEM | ADMIN**
 
 ```json
 // Response 200
@@ -380,7 +380,7 @@ curl http://localhost:8080/api/v3/pacientes \
 
 #### Cadastrar
 
-`POST /api/v3/pacientes` — **MEDICO | ENFERMAGEM**
+`POST /api/v3/pacientes` — **MEDICO | ENFERMAGEM | ADMIN**
 
 ```json
 // Request
@@ -407,19 +407,19 @@ curl -X POST http://localhost:8080/api/v3/pacientes \
 
 #### Detalhar
 
-`GET /api/v3/pacientes/{idPaciente}` — **MEDICO | ENFERMAGEM** -> `200` ou `404`.
+`GET /api/v3/pacientes/{idPaciente}` — **MEDICO | ENFERMAGEM | ADMIN** -> `200` ou `404`.
 
 #### Remover (soft delete)
 
-`DELETE /api/v3/pacientes/{idPaciente}` — **MEDICO | ENFERMAGEM** -> `204` (paciente marcado como inativo; o registro permanece para historico de leituras).
+`DELETE /api/v3/pacientes/{idPaciente}` — **MEDICO | ENFERMAGEM | ADMIN** -> `204` (paciente marcado como inativo; o registro permanece para historico de leituras).
 
 ---
 
-### 5.7. Leitos (`MANUTENCAO` -- `GET` tambem para `MEDICO`/`ENFERMAGEM`)
+### 5.7. Leitos (`MANUTENCAO`, `ADMIN` -- `GET` tambem para `MEDICO`/`ENFERMAGEM`)
 
 #### Listar
 
-`GET /api/v3/leitos` — **MANUTENCAO | MEDICO | ENFERMAGEM**
+`GET /api/v3/leitos` — **MANUTENCAO | MEDICO | ENFERMAGEM | ADMIN**
 
 ```json
 // Response 200
@@ -439,7 +439,7 @@ curl http://localhost:8080/api/v3/leitos \
 
 #### Cadastrar
 
-`POST /api/v3/leitos` — **MANUTENCAO**
+`POST /api/v3/leitos` — **MANUTENCAO | ADMIN**
 
 ```json
 // Request
@@ -467,11 +467,11 @@ curl -X POST http://localhost:8080/api/v3/leitos \
 
 #### Detalhar
 
-`GET /api/v3/leitos/{numeroLeito}` — **MANUTENCAO | MEDICO | ENFERMAGEM** -> `200` ou `404`.
+`GET /api/v3/leitos/{numeroLeito}` — **MANUTENCAO | MEDICO | ENFERMAGEM | ADMIN** -> `200` ou `404`.
 
 #### Atualizar (total)
 
-`PUT /api/v3/leitos/{numeroLeito}` — **MANUTENCAO**
+`PUT /api/v3/leitos/{numeroLeito}` — **MANUTENCAO | ADMIN**
 
 ```json
 // Request (mesmo corpo do POST)
@@ -487,7 +487,7 @@ curl -X POST http://localhost:8080/api/v3/leitos \
 
 #### Atualizar (parcial)
 
-`PATCH /api/v3/leitos/{numeroLeito}` — **MANUTENCAO**
+`PATCH /api/v3/leitos/{numeroLeito}` — **MANUTENCAO | ADMIN**
 
 ```json
 // Request (campos opcionais)
@@ -502,11 +502,11 @@ curl -X POST http://localhost:8080/api/v3/leitos \
 
 #### Remover
 
-`DELETE /api/v3/leitos/{numeroLeito}` — **MANUTENCAO** -> `204`.
+`DELETE /api/v3/leitos/{numeroLeito}` — **MANUTENCAO | ADMIN** -> `204`.
 
 ---
 
-### 5.8. Sensores (`MANUTENCAO`)
+### 5.8. Sensores (`MANUTENCAO`, `ADMIN`)
 
 Dois tipos: sensor de **paciente** (vital signs) e sensor de **ambiente** (clima do quarto). O tipo (`PACIENTE` / `LEITO`) e definido automaticamente pela rota.
 
@@ -514,7 +514,7 @@ Dois tipos: sensor de **paciente** (vital signs) e sensor de **ambiente** (clima
 
 Base: `/api/v3/pacientes/{idPaciente}/sensores`
 
-`GET` (lista), `GET /{idSensor}` (detalhe) — **MANUTENCAO**
+`GET` (lista), `GET /{idSensor}` (detalhe) — **MANUTENCAO | ADMIN**
 
 ```json
 // Response 200
@@ -530,7 +530,7 @@ Base: `/api/v3/pacientes/{idPaciente}/sensores`
 ]
 ```
 
-`POST` — **MANUTENCAO**
+`POST` — **MANUTENCAO | ADMIN**
 
 ```json
 // Request
@@ -558,13 +558,13 @@ curl -X POST http://localhost:8080/api/v3/pacientes/1/sensores \
   -d '{"intervaloLeitura":10,"pinosI2c":21,"pinosOneWire":4}'
 ```
 
-`PUT /{idSensor}` — **MANUTENCAO** (mesmo corpo do POST) · `PATCH /{idSensor}` — campos opcionais · `DELETE /{idSensor}` — `204`.
+`PUT /{idSensor}` — **MANUTENCAO | ADMIN** (mesmo corpo do POST) · `PATCH /{idSensor}` — campos opcionais · `DELETE /{idSensor}` — `204`.
 
 #### Sensores do ambiente
 
 Base: `/api/v3/leitos/{numeroLeito}/sensores`
 
-`GET` (lista), `GET /{idSensor}` (detalhe) — **MANUTENCAO**
+`GET` (lista), `GET /{idSensor}` (detalhe) — **MANUTENCAO | ADMIN**
 
 ```json
 // Response 200
@@ -580,7 +580,7 @@ Base: `/api/v3/leitos/{numeroLeito}/sensores`
 ]
 ```
 
-`POST` — **MANUTENCAO**
+`POST` — **MANUTENCAO | ADMIN**
 
 ```json
 // Request
@@ -600,17 +600,17 @@ curl -X POST http://localhost:8080/api/v3/leitos/101/sensores \
   -d '{"intervaloLeitura":30,"pinosSdaScl":21,"pinoAnalogico":34}'
 ```
 
-`PUT /{idSensor}` — **MANUTENCAO** (mesmo corpo do POST) · `PATCH /{idSensor}` — campos opcionais · `DELETE /{idSensor}` — `204`.
+`PUT /{idSensor}` — **MANUTENCAO | ADMIN** (mesmo corpo do POST) · `PATCH /{idSensor}` — campos opcionais · `DELETE /{idSensor}` — `204`.
 
 ---
 
-### 5.9. Leituras (`MEDICO`, `ENFERMAGEM`)
+### 5.9. Leituras (`MEDICO`, `ENFERMAGEM`, `ADMIN`)
 
 Somente leitura -- as leituras sao inseridas pelos dispositivos via CoAP (secao 5.10).
 
 #### Leituras do paciente
 
-`GET /api/v3/pacientes/{idPaciente}/leituras` — **MEDICO | ENFERMAGEM**
+`GET /api/v3/pacientes/{idPaciente}/leituras` — **MEDICO | ENFERMAGEM | ADMIN**
 
 ```json
 // Response 200
@@ -622,7 +622,8 @@ Somente leitura -- as leituras sao inseridas pelos dispositivos via CoAP (secao 
     "dataLeitura": "2026-09-28T14:30:00",
     "temperaturaCorporal": 36.5,
     "spo2": 98,
-    "bpm": 72
+    "bpm": 72,
+    "bateria": 87
   }
 ]
 ```
@@ -636,7 +637,7 @@ curl http://localhost:8080/api/v3/pacientes/1/leituras \
 
 #### Leituras do ambiente
 
-`GET /api/v3/leitos/{numeroLeito}/leituras` — **MEDICO | ENFERMAGEM**
+`GET /api/v3/leitos/{numeroLeito}/leituras` — **MEDICO | ENFERMAGEM | ADMIN**
 
 ```json
 // Response 200
@@ -673,7 +674,7 @@ O backend sobe o servidor CoAP (Eclipse Californium) em **UDP 5683** junto com a
 | Recurso                   | Metodo | Descricao                                             |
 |---------------------------|--------|-------------------------------------------------------|
 | `/leituras/ambiente`      | POST   | Leitura do no ambiente (AHT21, ENS160, BH1750, KY-037) |
-| `/leituras/paciente`      | --     | Em desenvolvimento (no de sinais vitais)               |
+| `/leituras/paciente`      | POST   | Leitura do no paciente (temperatura, SpO2, BPM, bateria) |
 
 **Payload -- ambiente** (`LeituraAmbienteDTO`):
 
@@ -695,26 +696,46 @@ O backend sobe o servidor CoAP (Eclipse Californium) em **UDP 5683** junto com a
 - `dataLeitura` e gerada pelo **servidor** (`now()`), nao pelo dispositivo.
 - O dispositivo so precisa saber o `idSensor` (retornado por `POST /api/v3/leitos/{n}/sensores` ou no log do seed).
 
+**Payload -- paciente** (`LeituraPacienteDTO`):
+
+```json
+{
+  "idSensor": 2,
+  "temperaturaCorporal": 36.5,
+  "spo2": 98,
+  "bpm": 72,
+  "bateria": 87
+}
+```
+
+- `bpm` e `bateria` sao opcionais (viram `NULL` se omitidos); o servidor resolve o `idPaciente` a partir do sensor (`sensor_paciente`).
+- O `idSensor` do no paciente e o retornado por `POST /api/v3/pacientes/{id}/sensores` (ou o do log do seed).
+
 **Respostas:**
 
 | Codigo CoAP               | Quando acontece                                           |
 |---------------------------|-----------------------------------------------------------|
 | `2.01 Created`            | leitura gravada (corpo: JSON da leitura, com `idLeitura`)  |
 | `4.00 Bad Request`        | payload vazio, JSON invalido ou `idSensor` ausente         |
-| `4.04 Not Found`          | sensor inexistente ou sensor que nao pertence ao leito     |
+| `4.04 Not Found`          | sensor inexistente ou que nao pertence ao leito/paciente   |
 | `4.05 Method Not Allowed` | metodo diferente de `POST`                                 |
 | `5.00 Internal Server Error` | erro inesperado (detalhe vai para o console do backend) |
 
 ```bash
 # Pre-requisito: libcoap (ex.: sudo apt install libcoap3-bin)
 
-# Descoberta de recursos (deve listar </leituras/ambiente>)
+# Descoberta de recursos (deve listar </leituras/ambiente> e </leituras/paciente>)
 coap-client -m get coap://localhost:5683/.well-known/core
 
 # Teste de leitura (sem o dispositivo)
 coap-client -m post -t 50 \
   -e '{"idSensor":1,"temperaturaAmbiente":24.1,"umidadeAmbiente":55,"indiceTvoc":120,"indiceEco2":410,"nivelRuido":18.5,"nivelLuminosidade":210}' \
   coap://localhost:5683/leituras/ambiente
+
+# Teste do no paciente
+coap-client -m post -t 50 \
+  -e '{"idSensor":2,"temperaturaCorporal":36.5,"spo2":98,"bpm":72,"bateria":87}' \
+  coap://localhost:5683/leituras/paciente
 ```
 
 > O CoAP **nao passa pelo JWT**: o acesso e controlado pela rede (dispositivos na mesma LAN). Autenticacao (DTLS-PSK/token) fica para uma proxima etapa.
