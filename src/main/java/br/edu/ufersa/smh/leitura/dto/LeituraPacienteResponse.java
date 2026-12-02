@@ -12,6 +12,6 @@ public record LeituraPacienteResponse(
         LocalDateTime dataLeitura,
         Float temperaturaCorporal,
         Float spo2,
-        Integer bpm
-) {
+        Integer bpm,
+        Integer bateria) {
 }

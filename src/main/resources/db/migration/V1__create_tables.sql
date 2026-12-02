@@ -84,7 +84,8 @@ CREATE TABLE IF NOT EXISTS leitura_paciente(
     id_paciente INT NOT NULL REFERENCES paciente(id_paciente),
     temperatura_corporal FLOAT,
     spo2 FLOAT,
-    bpm INT
+    bpm INT,
+    porcentagem_bateria INT
 );
 
 ----- LEITURA AMBIENTE

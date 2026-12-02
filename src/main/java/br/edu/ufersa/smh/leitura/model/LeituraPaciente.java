@@ -29,11 +29,15 @@ public class LeituraPaciente extends Leitura {
     @Column(name = "bpm")
     private Integer bpm;
 
-    public LeituraPaciente(Integer idSensor, LocalDateTime dataLeitura, Integer idPaciente, Float temperaturaCorporal, Float spo2, Integer bpm) {
+    @Column(name = "porcentagem_bateria")
+    private Integer porcentagemBateria;
+
+    public LeituraPaciente(Integer idSensor, LocalDateTime dataLeitura, Integer idPaciente, Float temperaturaCorporal, Float spo2, Integer bpm, Integer porcentagemBateria) {
         super(idSensor, dataLeitura);
         this.idPaciente = idPaciente;
         this.temperaturaCorporal = temperaturaCorporal;
         this.spo2 = spo2;
         this.bpm = bpm;
+        this.porcentagemBateria = porcentagemBateria;
     }
 }

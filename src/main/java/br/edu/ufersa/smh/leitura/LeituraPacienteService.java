@@ -51,7 +51,8 @@ public class LeituraPacienteService {
                 idPaciente,
                 dto.temperaturaCorporal(),
                 dto.spo2(),
-                dto.bpm());
+                dto.bpm(),
+                dto.bateria());
 
         return toResponse(leituraPacienteRepository.save(leitura));
     }
@@ -78,6 +79,7 @@ public class LeituraPacienteService {
                 leitura.getDataLeitura(),
                 leitura.getTemperaturaCorporal(),
                 leitura.getSpo2(),
-                leitura.getBpm());
+                leitura.getBpm(),
+                leitura.getPorcentagemBateria());
     }
 }
