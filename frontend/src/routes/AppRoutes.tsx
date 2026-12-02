@@ -1,3 +1,4 @@
+
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Login } from '../pages/Login';
 import { Dashboard } from '../pages/Dashboard';
@@ -5,15 +6,18 @@ import { Pacientes } from '../pages/Pacientes';
 import { PacienteDetalhes } from '../pages/PacienteDetalhes';
 import { Leitos } from '../pages/Leitos';
 import { Usuarios } from '../pages/Usuarios';
+import { Manutencao } from '../pages/manutencao';
 import { AppLayout } from '../components/AppLayout';
 import { PrivateRoute, getHomeRouteByRole } from './PrivateRoute';
 import { authService } from '../services/authService';
 
 function DefaultRedirect() {
     const usuario = authService.getUsuarioLogado();
+
     if (!usuario) {
         return <Navigate to="/login" replace />;
     }
+
     return <Navigate to={getHomeRouteByRole(usuario.role)} replace />;
 }
 
@@ -25,7 +29,7 @@ export function AppRoutes() {
 
                 <Route element={<PrivateRoute />}>
                     <Route element={<AppLayout />}>
-                        {/* Rotas Clínicas (Admin, Médico e Enfermagem) */}
+                        {/* Rotas Clínicas */}
                         <Route
                             element={
                                 <PrivateRoute
@@ -38,7 +42,7 @@ export function AppRoutes() {
                             <Route path="/pacientes/:id" element={<PacienteDetalhes />} />
                         </Route>
 
-                        {/* Leitos (Admin, Médico, Enfermagem e Manutenção) */}
+                        {/* Leitos */}
                         <Route
                             element={
                                 <PrivateRoute
@@ -54,12 +58,12 @@ export function AppRoutes() {
                             <Route path="/leitos" element={<Leitos />} />
                         </Route>
 
-                        {/* Administração (Apenas Admin) */}
+                        {/* Administração */}
                         <Route element={<PrivateRoute allowedRoles={['ADMIN']} />}>
                             <Route path="/usuarios" element={<Usuarios />} />
                         </Route>
 
-                        {/* Manutenção / Sensores (Admin e Manutenção) */}
+                        {/* Manutenção */}
                         <Route
                             element={
                                 <PrivateRoute allowedRoles={['ADMIN', 'MANUTENCAO']} />
@@ -67,11 +71,7 @@ export function AppRoutes() {
                         >
                             <Route
                                 path="/manutencao"
-                                element={
-                                    <div className="text-slate-700">
-                                        Manutenção / Sensores (em construção)
-                                    </div>
-                                }
+                                element={<Manutencao />}
                             />
                         </Route>
                     </Route>

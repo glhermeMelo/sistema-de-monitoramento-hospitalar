@@ -101,3 +101,31 @@ CREATE TABLE IF NOT EXISTS leitura_ambiente(
     nivel_ruido FLOAT,
     nivel_luminosidade FLOAT
 );
+--- MANUTENÇÃO ---
+
+CREATE TYPE tipo_manutencao AS ENUM (
+    'PREVENTIVA',
+    'CORRETIVA',
+    'CALIBRACAO'
+);
+
+CREATE TYPE status_manutencao AS ENUM (
+    'AGENDADA',
+    'EM_ANDAMENTO',
+    'ATRASADA',
+    'CONCLUIDA'
+);
+
+CREATE TABLE manutencao (
+    id BIGSERIAL PRIMARY KEY,
+    equipamento VARCHAR(150) NOT NULL,
+    patrimonio VARCHAR(50) NOT NULL,
+    tipo tipo_manutencao NOT NULL,
+    descricao TEXT NOT NULL,
+    setor VARCHAR(100) NOT NULL,
+    local VARCHAR(150) NOT NULL,
+    data_prevista DATE NOT NULL,
+    responsavel VARCHAR(150) NOT NULL,
+    status status_manutencao NOT NULL DEFAULT 'AGENDADA',
+    observacoes TEXT
+);
