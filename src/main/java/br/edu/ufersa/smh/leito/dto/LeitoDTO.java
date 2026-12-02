@@ -13,21 +13,10 @@ public record LeitoDTO(
         @Min(value = 1, message = "O número do leito deve ser positivo")
         Integer numeroLeito,
 
-        @Size(max = 30, message = "O código do leito deve ter no máximo 30 caracteres")
-        String codigo,
-
         @NotBlank(message = "A localização do leito é obrigatória")
         @Size(max = 100, message = "A localização deve ter menos de 100 caracteres")
         String localizacao,
-
-        @Size(max = 100, message = "A ala deve ter no máximo 100 caracteres")
-        String ala,
-
-        String equipamentos,
-
         StatusLeito statusLeito,
-
         @Min(value = 1, message = "O id do paciente deve ser maior que zero")
-        Integer idPaciente
-) {
+        Integer idPaciente) {
 }

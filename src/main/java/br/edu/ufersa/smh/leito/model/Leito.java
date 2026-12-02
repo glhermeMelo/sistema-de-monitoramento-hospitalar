@@ -28,17 +28,8 @@ public class Leito {
     @Column(name = "numero_leito")
     private Integer numeroLeito;
 
-    @Column(name = "codigo", unique = true, length = 30)
-    private String codigo;
-
     @Column(name = "localizacao", nullable = false, length = 100)
     private String localizacao;
-
-    @Column(name = "ala", length = 100)
-    private String ala;
-
-    @Column(name = "equipamentos", columnDefinition = "TEXT")
-    private String equipamentos;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
@@ -48,16 +39,6 @@ public class Leito {
     @OneToOne
     @JoinColumn(name = "id_paciente")
     private Paciente paciente;
-
-    public void vincularPaciente(Paciente paciente) {
-        this.paciente = paciente;
-        this.statusLeito = StatusLeito.OCUPADO;
-    }
-
-    public void desvincularPaciente() {
-        this.paciente = null;
-        this.statusLeito = StatusLeito.LIVRE;
-    }
 
     @Override
     public boolean equals(Object o) {
