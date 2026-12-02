@@ -40,7 +40,7 @@ public class LeituraAmbienteCoapResource extends CoapResource {
         }
 
         if (dto == null || dto.idSensor() == null) {
-            exchange.respond(CoAP.ResponseCode.BAD_REQUEST, "campo obrigatório: idSensor");
+            exchange.respond(CoAP.ResponseCode.BAD_REQUEST, "idSensor é obrigatório");
             return;
         }
 
@@ -57,7 +57,7 @@ public class LeituraAmbienteCoapResource extends CoapResource {
         } catch (SensorNaoEncontradoException | LeitoNaoEncontradoException e) {
             exchange.respond(CoAP.ResponseCode.NOT_FOUND, e.getMessage());
         } catch (Exception e) {
-            System.err.println("Falha ao processar leitura CoAP do sensor: " + e.getMessage());
+            System.err.println("[COAP-AMBIENTE] Erro inesperado: " + e);
             exchange.respond(CoAP.ResponseCode.INTERNAL_SERVER_ERROR, "erro interno");
         }
     }

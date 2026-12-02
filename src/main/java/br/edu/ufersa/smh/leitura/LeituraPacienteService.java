@@ -17,7 +17,7 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
-class LeituraPacienteService {
+public class LeituraPacienteService {
     private final LeituraPacienteRepository leituraPacienteRepository;
     private final SensorPacienteRepository sensorPacienteRepository;
     private final PacienteRepository pacienteRepository;
