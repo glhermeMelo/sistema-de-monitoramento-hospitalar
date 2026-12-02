@@ -8,27 +8,18 @@ import {
     Clock,
     ChevronRight,
     Loader2,
+    RefreshCw,
 } from 'lucide-react';
 import { pacienteService } from '../services/pacienteService';
 import {
     leituraService,
     type LeituraPacienteResponse,
 } from '../services/leituraService';
+import { extrairMensagemErro } from '../utils/errorHandler';
 import type { PacienteResponse } from '../types/paciente';
 
 type MetricaGrafico = 'temperaturaCorporal' | 'bpm' | 'spo2';
-type StatusClinicoPaciente = 'Estável' | 'Atenção' | 'Crítico';
-
-interface PacienteDetalhado extends PacienteResponse {
-    setorLeito?: string;
-    numeroLeito?: string;
-    statusClinico?: StatusClinicoPaciente;
-    statusManual?: StatusClinicoPaciente;
-    observacoes?: string;
-}
-
-const STORAGE_SEED_KEY = 'smh_pacientes_seed_v1';
-const STORAGE_EXTRAS_KEY = 'smh_pacientes_extras_v1';
+type StatusClinicoPaciente = 'Estável' | 'Atenção' | 'Crítico' | 'Sem leituras';
 
 function calcularIdade(dataNascimento: string): number {
     if (!dataNascimento) return 0;
@@ -47,152 +38,104 @@ function calcularIdade(dataNascimento: string): number {
     return idade;
 }
 
-function buscarPacienteLocal(idPaciente: number): PacienteDetalhado | null {
-    try {
-        const rawSeeds = localStorage.getItem(STORAGE_SEED_KEY);
-        if (rawSeeds) {
-            const lista: PacienteDetalhado[] = JSON.parse(rawSeeds);
-            const encontrado = lista.find((p) => p.idPaciente === idPaciente);
-            if (encontrado) return encontrado;
-        }
-
-        const rawExtras = localStorage.getItem(STORAGE_EXTRAS_KEY);
-        if (rawExtras) {
-            const extrasMap = JSON.parse(rawExtras);
-            if (extrasMap[idPaciente]) {
-                const extra = extrasMap[idPaciente];
-                return {
-                    idPaciente,
-                    nome: extra.nomeEditado || `Paciente #${idPaciente}`,
-                    cpf: extra.cpf || '',
-                    dataNascimento: extra.dataNascimentoEditada || '1990-01-01',
-                    ...extra,
-                };
-            }
-        }
-    } catch {
-        return null;
-    }
-    return null;
-}
-
-function gerarLeiturasMock(
-    idPaciente: number,
-    status: StatusClinicoPaciente = 'Estável'
-): LeituraPacienteResponse[] {
-    const agora = Date.now();
-    const variacaoSeed = (idPaciente % 5) * 0.1;
-
-    const perfis: Record<
-        StatusClinicoPaciente,
-        { temps: number[]; bpms: number[]; spo2s: number[] }
-    > = {
-        Crítico: {
-            temps: [37.4, 37.6, 37.9, 38.1, 38.3, 38.5, 38.6, 38.8, 38.9, 39.1],
-            bpms: [96, 102, 108, 112, 118, 122, 125, 128, 130, 132],
-            spo2s: [95, 94, 93, 92, 91, 90, 89, 89, 88, 88],
-        },
-        Atenção: {
-            temps: [36.8, 37.0, 37.1, 37.3, 37.4, 37.6, 37.7, 37.8, 37.7, 37.9],
-            bpms: [84, 88, 92, 95, 98, 101, 104, 106, 105, 108],
-            spo2s: [97, 96, 96, 95, 95, 94, 94, 93, 94, 93],
-        },
-        Estável: {
-            temps: [36.4, 36.5, 36.5, 36.6, 36.7, 36.6, 36.5, 36.6, 36.7, 36.6],
-            bpms: [72, 74, 76, 75, 78, 77, 74, 75, 76, 75],
-            spo2s: [98, 98, 99, 98, 98, 99, 98, 98, 99, 98],
-        },
-    };
-
-    const perfil = perfis[status] ?? perfis.Estável;
-
-    return perfil.temps.map((temp, idx) => {
-        const timestamp = new Date(agora - (9 - idx) * 15 * 60 * 1000).toISOString();
-        return {
-            idLeitura: idx + 1,
-            idPaciente,
-            temperaturaCorporal: Number((temp + variacaoSeed).toFixed(1)),
-            bpm: perfil.bpms[idx] + (idPaciente % 4),
-            spo2: Math.min(100, perfil.spo2s[idx]),
-            dataLeitura: timestamp,
-        } as LeituraPacienteResponse;
-    });
+function formatarDataNascimento(data: string): string {
+    if (!data) return '-';
+    if (data.includes('/')) return data;
+    const [ano, mes, dia] = data.split('-');
+    return `${dia}/${mes}/${ano}`;
 }
 
 export function PacienteDetalhes() {
     const { id } = useParams<{ id: string }>();
-    const [paciente, setPaciente] = useState<PacienteDetalhado | null>(null);
+    const [paciente, setPaciente] = useState<PacienteResponse | null>(null);
     const [leituras, setLeituras] = useState<LeituraPacienteResponse[]>([]);
     const [metrica, setMetrica] = useState<MetricaGrafico>('temperaturaCorporal');
     const [loading, setLoading] = useState(true);
+    const [erro, setErro] = useState('');
 
-    useEffect(() => {
-        async function carregar() {
-            if (!id) return;
-            const numericId = Number(id);
+    async function carregarDados(silencioso = false) {
+        if (!id) return;
+        const numericId = Number(id);
+        if (!silencioso) {
             setLoading(true);
+            setErro('');
+        }
 
-            try {
-                const [dadosApi, leiturasApi] = await Promise.all([
-                    pacienteService.detalhar(numericId).catch(() => null),
-                    leituraService.listarPorPaciente(numericId).catch(() => []),
-                ]);
+        try {
+            const [dadosPaciente, listaLeituras] = await Promise.all([
+                pacienteService.detalhar(numericId),
+                leituraService.listarPorPaciente(numericId),
+            ]);
 
-                const dadosLocal = buscarPacienteLocal(numericId);
-                const pacienteFinal: PacienteDetalhado | null = dadosApi
-                    ? { ...dadosApi, ...dadosLocal }
-                    : dadosLocal;
-
-                setPaciente(pacienteFinal);
-
-                if (leiturasApi.length > 0) {
-                    setLeituras(leiturasApi);
-                } else if (pacienteFinal) {
-                    const status =
-                        pacienteFinal.statusClinico ||
-                        pacienteFinal.statusManual ||
-                        'Estável';
-                    setLeituras(gerarLeiturasMock(numericId, status));
-                }
-            } finally {
+            setPaciente(dadosPaciente);
+            // Garante ordenação cronológica pela dataLeitura
+            const ordenadas = [...listaLeituras].sort(
+                (a, b) =>
+                    new Date(a.dataLeitura).getTime() -
+                    new Date(b.dataLeitura).getTime()
+            );
+            setLeituras(ordenadas);
+        } catch (err) {
+            if (!silencioso) {
+                setErro(
+                    extrairMensagemErro(
+                        err,
+                        'Não foi possível carregar os dados do paciente.'
+                    )
+                );
+            }
+        } finally {
+            if (!silencioso) {
                 setLoading(false);
             }
         }
-        carregar();
+    }
+
+    useEffect(() => {
+        carregarDados();
+        // Atualiza leituras automaticamente a cada 5 segundos
+        const interval = setInterval(() => carregarDados(true), 5000);
+        return () => clearInterval(interval);
     }, [id]);
 
     const ultimaLeitura = leituras[leituras.length - 1];
 
     const statusAtual: StatusClinicoPaciente = useMemo(() => {
-        if (paciente?.statusClinico) return paciente.statusClinico;
-        if (paciente?.statusManual) return paciente.statusManual;
+        if (!ultimaLeitura) return 'Sem leituras';
+
+        const temp = ultimaLeitura.temperaturaCorporal;
+        const spo2 = ultimaLeitura.spo2;
+        const bpm = ultimaLeitura.bpm;
 
         if (
-            (ultimaLeitura?.temperaturaCorporal ?? 36.5) >= 38.5 ||
-            (ultimaLeitura?.spo2 ?? 98) < 90 ||
-            (ultimaLeitura?.bpm ?? 75) > 120
+            (temp !== null && temp !== undefined && (temp >= 38.5 || temp < 35.0)) ||
+            (spo2 !== null && spo2 !== undefined && spo2 < 90) ||
+            (bpm !== null && bpm !== undefined && (bpm > 120 || bpm < 45))
         ) {
             return 'Crítico';
         }
         if (
-            (ultimaLeitura?.temperaturaCorporal ?? 36.5) >= 37.6 ||
-            (ultimaLeitura?.spo2 ?? 98) < 95 ||
-            (ultimaLeitura?.bpm ?? 75) > 100
+            (temp !== null && temp !== undefined && temp >= 37.6) ||
+            (spo2 !== null && spo2 !== undefined && spo2 < 95) ||
+            (bpm !== null && bpm !== undefined && (bpm > 100 || bpm < 55))
         ) {
             return 'Atenção';
         }
         return 'Estável';
-    }, [paciente, ultimaLeitura]);
+    }, [ultimaLeitura]);
 
     const pontosGrafico = useMemo(() => {
-        const ultimas = leituras.slice(-10);
-        return ultimas.map((l) => ({
-            hora: new Date(l.dataLeitura).toLocaleTimeString('pt-BR', {
-                hour: '2-digit',
-                minute: '2-digit',
-            }),
-            valor: Number(l[metrica] ?? 0),
-        }));
+        const ultimas = leituras.slice(-12);
+        return ultimas
+            .filter((l) => l[metrica] !== null && l[metrica] !== undefined)
+            .map((l) => ({
+                hora: new Date(l.dataLeitura).toLocaleTimeString('pt-BR', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                }),
+                valor: Number(l[metrica]),
+            }));
     }, [leituras, metrica]);
 
     const configMetrica: Record<
@@ -231,10 +174,12 @@ export function PacienteDetalhes() {
         );
     }
 
-    if (!paciente) {
+    if (erro || !paciente) {
         return (
-            <div className="rounded-2xl bg-white p-8 text-center shadow-xs">
-                <p className="text-slate-600">Paciente não encontrado.</p>
+            <div className="rounded-2xl border border-slate-100 bg-white p-8 text-center shadow-xs">
+                <p className="text-sm font-medium text-red-600">
+                    {erro || 'Paciente não encontrado.'}
+                </p>
                 <Link
                     to="/pacientes"
                     className="mt-3 inline-block text-sm font-semibold text-[#0E9F9E] hover:underline"
@@ -265,26 +210,38 @@ export function PacienteDetalhes() {
         Crítico: 'bg-red-100 text-red-600',
         Atenção: 'bg-amber-50 text-amber-600',
         Estável: 'bg-emerald-50 text-emerald-600',
+        'Sem leituras': 'bg-slate-100 text-slate-500',
     };
 
     const avatarStatusStyles: Record<StatusClinicoPaciente, string> = {
         Crítico: 'bg-red-50 text-red-500',
         Atenção: 'bg-amber-50 text-amber-500',
         Estável: 'bg-[#0E9F9E]/10 text-[#0E9F9E]',
+        'Sem leituras': 'bg-slate-100 text-slate-400',
     };
 
     return (
         <div className="space-y-6">
             {/* Cabeçalho + Breadcrumb */}
-            <div>
-                <h1 className="text-2xl font-bold text-slate-900">Pacientes</h1>
-                <nav className="mt-1 flex items-center gap-1.5 text-xs font-medium">
-                    <Link to="/pacientes" className="text-slate-400 hover:text-slate-600">
-                        Pacientes
-                    </Link>
-                    <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-                    <span className="font-semibold text-[#0E9F9E]">{paciente.nome}</span>
-                </nav>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl font-bold text-slate-900">Pacientes</h1>
+                    <nav className="mt-1 flex items-center gap-1.5 text-xs font-medium">
+                        <Link to="/pacientes" className="text-slate-400 hover:text-slate-600">
+                            Pacientes
+                        </Link>
+                        <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                        <span className="font-semibold text-[#0E9F9E]">{paciente.nome}</span>
+                    </nav>
+                </div>
+
+                <button
+                    onClick={() => carregarDados()}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Atualizar leituras
+                </button>
             </div>
 
             {/* Card Principal do Paciente */}
@@ -304,54 +261,39 @@ export function PacienteDetalhes() {
                             <span
                                 className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${badgeStatusStyles[statusAtual]}`}
                             >
-                Estado {statusAtual}
-              </span>
+                                {statusAtual === 'Sem leituras'
+                                    ? 'Aguardando sensor'
+                                    : `Estado ${statusAtual}`}
+                            </span>
                         </div>
 
                         <div className="mt-1.5 flex flex-wrap items-center gap-4 text-xs text-slate-500">
-              <span>
-                Idade:{' '}
-                  <strong className="text-slate-800">
-                  {calcularIdade(paciente.dataNascimento)} anos
-                </strong>
-              </span>
+                            <span>
+                                Prontuário:{' '}
+                                <strong className="text-slate-800">
+                                    #{paciente.idPaciente}
+                                </strong>
+                            </span>
                             <span className="text-slate-300">|</span>
                             <span>
-                Prontuário:{' '}
+                                Nascimento:{' '}
                                 <strong className="text-slate-800">
-                  #{paciente.idPaciente}
-                </strong>
-              </span>
-                            {paciente.setorLeito && (
+                                    {formatarDataNascimento(paciente.dataNascimento)} (
+                                    {calcularIdade(paciente.dataNascimento)} anos)
+                                </strong>
+                            </span>
+                            {ultimaLeitura && (
                                 <>
                                     <span className="text-slate-300">|</span>
                                     <span>
-                    Setor:{' '}
-                                        <strong className="text-slate-800">
-                      {paciente.setorLeito}
-                    </strong>
-                  </span>
-                                </>
-                            )}
-                            {paciente.numeroLeito && (
-                                <>
-                                    <span className="text-slate-300">|</span>
-                                    <span>
-                    Leito:{' '}
+                                        Sensor ativo:{' '}
                                         <strong className="text-[#143B59]">
-                      {paciente.numeroLeito}
-                    </strong>
-                  </span>
+                                            #{ultimaLeitura.idSensor}
+                                        </strong>
+                                    </span>
                                 </>
                             )}
                         </div>
-
-                        {paciente.observacoes && (
-                            <p className="mt-2 text-xs text-slate-500">
-                                <strong className="text-slate-700">Observações:</strong>{' '}
-                                {paciente.observacoes}
-                            </p>
-                        )}
                     </div>
                 </div>
             </div>
@@ -365,7 +307,8 @@ export function PacienteDetalhes() {
                     <div>
                         <p className="text-xs text-slate-400">Temperatura</p>
                         <p className="text-lg font-bold text-slate-900">
-                            {ultimaLeitura?.temperaturaCorporal !== undefined
+                            {ultimaLeitura?.temperaturaCorporal !== undefined &&
+                            ultimaLeitura?.temperaturaCorporal !== null
                                 ? `${ultimaLeitura.temperaturaCorporal.toFixed(1)} °C`
                                 : '-- °C'}
                         </p>
@@ -379,7 +322,8 @@ export function PacienteDetalhes() {
                     <div>
                         <p className="text-xs text-slate-400">Freq. cardíaca</p>
                         <p className="text-lg font-bold text-slate-900">
-                            {ultimaLeitura?.bpm !== undefined
+                            {ultimaLeitura?.bpm !== undefined &&
+                            ultimaLeitura?.bpm !== null
                                 ? `${ultimaLeitura.bpm} bpm`
                                 : '-- bpm'}
                         </p>
@@ -393,7 +337,8 @@ export function PacienteDetalhes() {
                     <div>
                         <p className="text-xs text-slate-400">Saturação O₂</p>
                         <p className="text-lg font-bold text-slate-900">
-                            {ultimaLeitura?.spo2 !== undefined
+                            {ultimaLeitura?.spo2 !== undefined &&
+                            ultimaLeitura?.spo2 !== null
                                 ? `${ultimaLeitura.spo2.toFixed(0)} %`
                                 : '-- %'}
                         </p>
@@ -410,7 +355,7 @@ export function PacienteDetalhes() {
                             {ultimaLeitura?.dataLeitura
                                 ? new Date(ultimaLeitura.dataLeitura).toLocaleTimeString(
                                     'pt-BR',
-                                    { hour: '2-digit', minute: '2-digit' }
+                                    { hour: '2-digit', minute: '2-digit', second: '2-digit' }
                                 )
                                 : 'Sem registros'}
                         </p>
@@ -426,7 +371,7 @@ export function PacienteDetalhes() {
                             Histórico de sinais vitais
                         </h3>
                         <p className="text-xs text-slate-400">
-                            Evolução recente registrada pelos sensores do paciente
+                            Evolução recente registrada pelo sensor do paciente (atualiza a cada 5s)
                         </p>
                     </div>
 
@@ -441,56 +386,67 @@ export function PacienteDetalhes() {
                     </select>
                 </div>
 
-                <div className="w-full overflow-x-auto">
-                    <svg viewBox={`0 0 ${width} ${height}`} className="h-64 w-full">
-                        {[0, 0.33, 0.66, 1].map((step, i) => {
-                            const y = height - 30 - step * (height - 55);
-                            const val = (min + step * (max - min)).toFixed(
-                                metrica === 'temperaturaCorporal' ? 1 : 0
-                            );
-                            return (
-                                <g key={i}>
-                                    <line
-                                        x1={45}
-                                        y1={y}
-                                        x2={width - 20}
-                                        y2={y}
-                                        stroke="#F1F5F9"
-                                        strokeDasharray="4 4"
-                                    />
-                                    <text x={4} y={y + 4} fontSize="10" fill="#94A3B8">
-                                        {val}
-                                        {unidade}
+                {pontosGrafico.length === 0 ? (
+                    <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 text-center">
+                        <p className="text-sm font-medium text-slate-600">
+                            Nenhuma leitura registrada para este paciente ainda.
+                        </p>
+                        <p className="mt-1 text-xs text-slate-400">
+                            Assim que o sensor enviar dados via CoAP, o gráfico será exibido aqui automaticamente.
+                        </p>
+                    </div>
+                ) : (
+                    <div className="w-full overflow-x-auto">
+                        <svg viewBox={`0 0 ${width} ${height}`} className="h-64 w-full">
+                            {[0, 0.33, 0.66, 1].map((step, i) => {
+                                const y = height - 30 - step * (height - 55);
+                                const val = (min + step * (max - min)).toFixed(
+                                    metrica === 'temperaturaCorporal' ? 1 : 0
+                                );
+                                return (
+                                    <g key={i}>
+                                        <line
+                                            x1={45}
+                                            y1={y}
+                                            x2={width - 20}
+                                            y2={y}
+                                            stroke="#F1F5F9"
+                                            strokeDasharray="4 4"
+                                        />
+                                        <text x={4} y={y + 4} fontSize="10" fill="#94A3B8">
+                                            {val}
+                                            {unidade}
+                                        </text>
+                                    </g>
+                                );
+                            })}
+
+                            {svgPoints.length > 1 && (
+                                <polyline
+                                    fill="none"
+                                    stroke={cor}
+                                    strokeWidth="2.5"
+                                    points={polylinePoints}
+                                />
+                            )}
+
+                            {svgPoints.map((p, idx) => (
+                                <g key={idx}>
+                                    <circle cx={p.x} cy={p.y} r="4" fill={cor} />
+                                    <text
+                                        x={p.x}
+                                        y={height - 8}
+                                        textAnchor="middle"
+                                        fontSize="10"
+                                        fill="#94A3B8"
+                                    >
+                                        {p.hora}
                                     </text>
                                 </g>
-                            );
-                        })}
-
-                        {svgPoints.length > 1 && (
-                            <polyline
-                                fill="none"
-                                stroke={cor}
-                                strokeWidth="2.5"
-                                points={polylinePoints}
-                            />
-                        )}
-
-                        {svgPoints.map((p, idx) => (
-                            <g key={idx}>
-                                <circle cx={p.x} cy={p.y} r="4" fill={cor} />
-                                <text
-                                    x={p.x}
-                                    y={height - 8}
-                                    textAnchor="middle"
-                                    fontSize="10"
-                                    fill="#94A3B8"
-                                >
-                                    {p.hora}
-                                </text>
-                            </g>
-                        ))}
-                    </svg>
-                </div>
+                            ))}
+                        </svg>
+                    </div>
+                )}
             </div>
         </div>
     );

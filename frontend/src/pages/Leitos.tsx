@@ -10,17 +10,10 @@ import {
 } from 'lucide-react';
 import { leitoService } from '../services/leitoService';
 import { pacienteService } from '../services/pacienteService';
+import { authService } from '../services/authService';
+import { extrairMensagemErro } from '../utils/errorHandler';
 import type { LeitoResponse, StatusLeito } from '../types/leito';
 import type { PacienteResponse } from '../types/paciente';
-
-interface PacienteLocalResumo extends PacienteResponse {
-    setorLeito?: string;
-    numeroLeito?: string;
-    statusClinico?: 'Estável' | 'Atenção' | 'Crítico';
-}
-
-const STORAGE_LEITOS_KEY = 'smh_leitos_mock_v1';
-const STORAGE_PACIENTES_KEY = 'smh_pacientes_seed_v1';
 
 const statusLabelMap: Record<StatusLeito, string> = {
     OCUPADO: 'Ocupado',
@@ -40,144 +33,15 @@ const statusDescricaoMap: Record<StatusLeito, string> = {
     MANUTENCAO: 'Limpeza / Reparo',
 };
 
-const LEITOS_INICIAIS_MOCK: LeitoResponse[] = [
-    {
-        numeroLeito: 101,
-        localizacao: 'Ala A — Enfermaria',
-        statusLeito: 'OCUPADO',
-        idPaciente: 1,
-        nomePaciente: 'João Silva',
-    },
-    {
-        numeroLeito: 102,
-        localizacao: 'Ala A — Enfermaria',
-        statusLeito: 'OCUPADO',
-        idPaciente: 2,
-        nomePaciente: 'Maria Barros',
-    },
-    {
-        numeroLeito: 103,
-        localizacao: 'Ala A — Enfermaria',
-        statusLeito: 'OCUPADO',
-        idPaciente: 3,
-        nomePaciente: 'Ana Santos',
-    },
-    {
-        numeroLeito: 104,
-        localizacao: 'Ala A — Enfermaria',
-        statusLeito: 'LIVRE',
-        idPaciente: null,
-        nomePaciente: null,
-    },
-    {
-        numeroLeito: 201,
-        localizacao: 'Ala B — Cardiologia',
-        statusLeito: 'OCUPADO',
-        idPaciente: 4,
-        nomePaciente: 'Lucas Alves',
-    },
-    {
-        numeroLeito: 202,
-        localizacao: 'Ala B — Cardiologia',
-        statusLeito: 'MANUTENCAO',
-        idPaciente: null,
-        nomePaciente: null,
-    },
-    {
-        numeroLeito: 203,
-        localizacao: 'Ala B — Cardiologia',
-        statusLeito: 'OCUPADO',
-        idPaciente: 5,
-        nomePaciente: 'Vinícius Costa',
-    },
-    {
-        numeroLeito: 204,
-        localizacao: 'Ala B — Cardiologia',
-        statusLeito: 'LIVRE',
-        idPaciente: null,
-        nomePaciente: null,
-    },
-    {
-        numeroLeito: 301,
-        localizacao: 'Ala C — UTI Geral',
-        statusLeito: 'OCUPADO',
-        idPaciente: 6,
-        nomePaciente: 'Gustavo Marques',
-    },
-    {
-        numeroLeito: 302,
-        localizacao: 'Ala C — UTI Geral',
-        statusLeito: 'OCUPADO',
-        idPaciente: 7,
-        nomePaciente: 'Beatriz Lima',
-    },
-    {
-        numeroLeito: 303,
-        localizacao: 'Ala C — UTI Geral',
-        statusLeito: 'LIVRE',
-        idPaciente: null,
-        nomePaciente: null,
-    },
-    {
-        numeroLeito: 304,
-        localizacao: 'Ala C — UTI Geral',
-        statusLeito: 'MANUTENCAO',
-        idPaciente: null,
-        nomePaciente: null,
-    },
-];
-
-function lerPacientesLocais(): PacienteLocalResumo[] {
-    try {
-        const raw = localStorage.getItem(STORAGE_PACIENTES_KEY);
-        return raw ? JSON.parse(raw) : [];
-    } catch {
-        return [];
-    }
-}
-
-function lerLeitosLocais(): LeitoResponse[] {
-    try {
-        const raw = localStorage.getItem(STORAGE_LEITOS_KEY);
-        if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-                return parsed;
-            }
-        }
-    } catch {
-        // fallback para seed inicial
-    }
-
-    // Sincroniza nomes dos pacientes locais com os leitos iniciais se existirem
-    const pacientesLocais = lerPacientesLocais();
-    const seedSincronizado = LEITOS_INICIAIS_MOCK.map((leito, idx) => {
-        if (leito.statusLeito === 'OCUPADO' && pacientesLocais[idx]) {
-            return {
-                ...leito,
-                idPaciente: pacientesLocais[idx].idPaciente,
-                nomePaciente: pacientesLocais[idx].nome,
-            };
-        }
-        return leito;
-    });
-
-    localStorage.setItem(STORAGE_LEITOS_KEY, JSON.stringify(seedSincronizado));
-    return seedSincronizado;
-}
-
-function salvarLeitosLocais(lista: LeitoResponse[]) {
-    try {
-        localStorage.setItem(STORAGE_LEITOS_KEY, JSON.stringify(lista));
-    } catch {
-        // ignora erro de quota
-    }
-}
-
 export function Leitos() {
+    const usuario = authService.getUsuarioLogado();
+    const podeGerenciarLeitos =
+        usuario?.role === 'MANUTENCAO' || usuario?.role === 'ADMIN';
+
     const [leitos, setLeitos] = useState<LeitoResponse[]>([]);
     const [pacientes, setPacientes] = useState<PacienteResponse[]>([]);
     const [loading, setLoading] = useState(true);
+    const [erroGeral, setErroGeral] = useState('');
 
     // Filtros
     const [busca, setBusca] = useState('');
@@ -203,30 +67,21 @@ export function Leitos() {
 
     async function carregarDados() {
         setLoading(true);
+        setErroGeral('');
         try {
-            const [leitosRes, pacientesRes] = await Promise.allSettled([
-                leitoService.listar(),
-                pacienteService.listar(),
-            ]);
+            const listaLeitos = await leitoService.listar();
+            setLeitos(listaLeitos);
 
-            const pacientesLocais = lerPacientesLocais();
-            const pacientesApi =
-                pacientesRes.status === 'fulfilled' ? pacientesRes.value : [];
-            const todosPacientes =
-                pacientesApi.length > 0 ? pacientesApi : pacientesLocais;
-            setPacientes(todosPacientes);
-
-            const leitosApi =
-                leitosRes.status === 'fulfilled' && leitosRes.value.length > 0
-                    ? leitosRes.value
-                    : null;
-
-            if (leitosApi) {
-                setLeitos(leitosApi);
-                salvarLeitosLocais(leitosApi);
-            } else {
-                setLeitos(lerLeitosLocais());
+            if (
+                usuario?.role === 'ADMIN' ||
+                usuario?.role === 'MEDICO' ||
+                usuario?.role === 'ENFERMAGEM'
+            ) {
+                const listaPacientes = await pacienteService.listar().catch(() => []);
+                setPacientes(listaPacientes);
             }
+        } catch (err) {
+            setErroGeral(extrairMensagemErro(err, 'Erro ao carregar os leitos.'));
         } finally {
             setLoading(false);
         }
@@ -236,13 +91,11 @@ export function Leitos() {
         carregarDados();
     }, []);
 
-    // Lista única de alas/setores existentes
     const alasDisponiveis = useMemo(() => {
         const setAlas = new Set(leitos.map((l) => l.localizacao).filter(Boolean));
         return Array.from(setAlas).sort();
     }, [leitos]);
 
-    // Filtragem
     const leitosFiltrados = useMemo(() => {
         return leitos.filter((leito) => {
             const termo = busca.toLowerCase().trim();
@@ -264,7 +117,6 @@ export function Leitos() {
         });
     }, [leitos, busca, filtroAla, filtroStatus]);
 
-    // Agrupamento por Ala / Localização
     const leitosAgrupadosPorAla = useMemo(() => {
         const grupos: Record<string, LeitoResponse[]> = {};
         for (const leito of leitosFiltrados) {
@@ -280,7 +132,7 @@ export function Leitos() {
 
     function abrirModalAdicionar() {
         setNumeroLeito('');
-        setLocalizacao('Ala A — Enfermaria');
+        setLocalizacao('');
         setStatusLeito('LIVRE');
         setIdPaciente('');
         setErroForm('');
@@ -298,25 +150,11 @@ export function Leitos() {
     async function handleAdicionarLeito(e: FormEvent) {
         e.preventDefault();
         setErroForm('');
+        setSalvando(true);
 
         const num = Number(numeroLeito);
-        if (leitos.some((l) => l.numeroLeito === num)) {
-            setErroForm(`Já existe um leito cadastrado com o número ${num}.`);
-            return;
-        }
-
-        setSalvando(true);
         const pacienteIdNum = idPaciente ? Number(idPaciente) : null;
-        const pacienteObj = pacientes.find((p) => p.idPaciente === pacienteIdNum);
         const statusFinal: StatusLeito = pacienteIdNum ? 'OCUPADO' : statusLeito;
-
-        const novoLeito: LeitoResponse = {
-            numeroLeito: num,
-            localizacao: localizacao.trim(),
-            statusLeito: statusFinal,
-            idPaciente: pacienteIdNum,
-            nomePaciente: pacienteObj ? pacienteObj.nome : null,
-        };
 
         try {
             await leitoService.cadastrar({
@@ -325,15 +163,13 @@ export function Leitos() {
                 statusLeito: statusFinal,
                 idPaciente: pacienteIdNum,
             });
-        } catch {
-            // Operação resiliente offline/mock
+            setModalAdicionarAberto(false);
+            await carregarDados();
+        } catch (err) {
+            setErroForm(extrairMensagemErro(err, 'Erro ao cadastrar leito.'));
+        } finally {
+            setSalvando(false);
         }
-
-        const atualizados = [...leitos, novoLeito];
-        setLeitos(atualizados);
-        salvarLeitosLocais(atualizados);
-        setModalAdicionarAberto(false);
-        setSalvando(false);
     }
 
     async function handleEditarLeito(e: FormEvent) {
@@ -343,7 +179,6 @@ export function Leitos() {
         setSalvando(true);
 
         const pacienteIdNum = idPaciente ? Number(idPaciente) : null;
-        const pacienteObj = pacientes.find((p) => p.idPaciente === pacienteIdNum);
         const statusFinal: StatusLeito = pacienteIdNum ? 'OCUPADO' : statusLeito;
 
         try {
@@ -353,26 +188,13 @@ export function Leitos() {
                 statusLeito: statusFinal,
                 idPaciente: pacienteIdNum,
             });
-        } catch {
-            // Operação resiliente offline/mock
+            setLeitoParaEditar(null);
+            await carregarDados();
+        } catch (err) {
+            setErroForm(extrairMensagemErro(err, 'Erro ao atualizar leito.'));
+        } finally {
+            setSalvando(false);
         }
-
-        const atualizados = leitos.map((item) =>
-            item.numeroLeito === leitoParaEditar.numeroLeito
-                ? {
-                    ...item,
-                    localizacao: localizacao.trim(),
-                    statusLeito: statusFinal,
-                    idPaciente: pacienteIdNum,
-                    nomePaciente: pacienteObj ? pacienteObj.nome : null,
-                }
-                : item
-        );
-
-        setLeitos(atualizados);
-        salvarLeitosLocais(atualizados);
-        setLeitoParaEditar(null);
-        setSalvando(false);
     }
 
     async function handleExcluirLeito() {
@@ -382,17 +204,18 @@ export function Leitos() {
 
         try {
             await leitoService.remover(leitoParaExcluir.numeroLeito);
-        } catch {
-            // Operação resiliente offline/mock
+            setLeitoParaExcluir(null);
+            await carregarDados();
+        } catch (err) {
+            setErroExclusao(
+                extrairMensagemErro(
+                    err,
+                    'Não foi possível excluir o leito. Verifique se está livre e sem sensores vinculados.'
+                )
+            );
+        } finally {
+            setSalvando(false);
         }
-
-        const atualizados = leitos.filter(
-            (item) => item.numeroLeito !== leitoParaExcluir.numeroLeito
-        );
-        setLeitos(atualizados);
-        salvarLeitosLocais(atualizados);
-        setLeitoParaExcluir(null);
-        setSalvando(false);
     }
 
     return (
@@ -400,6 +223,12 @@ export function Leitos() {
             <div>
                 <h1 className="text-2xl font-bold text-slate-900">Leitos</h1>
             </div>
+
+            {erroGeral && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    {erroGeral}
+                </div>
+            )}
 
             {/* Barra de Filtros, Botão e Legenda */}
             <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-xs">
@@ -442,32 +271,29 @@ export function Leitos() {
                     </div>
 
                     <div className="flex flex-col items-end gap-2.5">
-                        <button
-                            onClick={abrirModalAdicionar}
-                            className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#0E9F9E] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0B8281]"
-                        >
-                            <Plus className="h-4 w-4" />
-                            Adicionar leito
-                        </button>
+                        {podeGerenciarLeitos && (
+                            <button
+                                onClick={abrirModalAdicionar}
+                                className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#0E9F9E] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0B8281]"
+                            >
+                                <Plus className="h-4 w-4" />
+                                Adicionar leito
+                            </button>
+                        )}
 
-                        {/* Legenda visual */}
                         <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-500">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                Estável
-              </span>
                             <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-amber-400" />
-                Atenção / Manutenção
-              </span>
+                                <span className="h-2 w-2 rounded-full bg-amber-400" />
+                                Manutenção
+                            </span>
                             <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-red-500" />
-                Ocupado / Crítico
-              </span>
+                                <span className="h-2 w-2 rounded-full bg-red-500" />
+                                Ocupado
+                            </span>
                             <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-cyan-500" />
-                Livre
-              </span>
+                                <span className="h-2 w-2 rounded-full bg-cyan-500" />
+                                Livre
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -484,9 +310,6 @@ export function Leitos() {
                     <p className="text-sm font-medium text-slate-600">
                         Nenhum leito encontrado.
                     </p>
-                    <p className="mt-1 text-xs text-slate-400">
-                        Clique em “Adicionar leito” para cadastrar o primeiro leito.
-                    </p>
                 </div>
             ) : (
                 <div className="space-y-8">
@@ -501,47 +324,56 @@ export function Leitos() {
                                         className="flex flex-col justify-between rounded-2xl border border-slate-100 bg-white p-5 shadow-xs transition-all hover:shadow-sm"
                                     >
                                         <div className="flex items-start justify-between gap-2">
-                      <span className="text-base font-bold text-[#071422]">
-                        Leito {String(leito.numeroLeito).padStart(2, '0')}
-                      </span>
+                                            <span className="text-base font-bold text-[#071422]">
+                                                Leito {String(leito.numeroLeito).padStart(2, '0')}
+                                            </span>
 
                                             <span
                                                 className={`rounded-md px-2.5 py-0.5 text-[11px] font-semibold ${
                                                     statusBadgeStyles[leito.statusLeito]
                                                 }`}
                                             >
-                        {statusLabelMap[leito.statusLeito]}
-                      </span>
+                                                {statusLabelMap[leito.statusLeito]}
+                                            </span>
                                         </div>
 
                                         <div className="mt-5 flex items-end justify-between gap-2">
                                             <div>
-                                                <p className="text-[11px] text-slate-400">Situação</p>
+                                                <p className="text-[11px] text-slate-400">
+                                                    {leito.statusLeito === 'OCUPADO'
+                                                        ? 'Paciente'
+                                                        : leito.statusLeito === 'MANUTENCAO'
+                                                            ? 'Motivo'
+                                                            : 'Situação'}
+                                                </p>
                                                 <p className="mt-0.5 text-xs font-bold text-slate-800">
-                                                    {leito.nomePaciente ||
-                                                        statusDescricaoMap[leito.statusLeito]}
+                                                    {leito.nomePaciente
+                                                        ? leito.nomePaciente
+                                                        : statusDescricaoMap[leito.statusLeito]}
                                                 </p>
                                             </div>
 
-                                            <div className="flex items-center gap-1.5">
-                                                <button
-                                                    onClick={() => abrirModalEditar(leito)}
-                                                    title="Editar leito"
-                                                    className="cursor-pointer rounded-lg border border-slate-200 p-1.5 text-slate-600 transition-colors hover:bg-slate-100"
-                                                >
-                                                    <SquarePen className="h-3.5 w-3.5" />
-                                                </button>
-                                                <button
-                                                    onClick={() => {
-                                                        setErroExclusao('');
-                                                        setLeitoParaExcluir(leito);
-                                                    }}
-                                                    title="Excluir leito"
-                                                    className="cursor-pointer rounded-lg bg-red-50 p-1.5 text-red-600 transition-colors hover:bg-red-100"
-                                                >
-                                                    <Trash2 className="h-3.5 w-3.5" />
-                                                </button>
-                                            </div>
+                                            {podeGerenciarLeitos && (
+                                                <div className="flex items-center gap-1.5">
+                                                    <button
+                                                        onClick={() => abrirModalEditar(leito)}
+                                                        title="Editar leito / Vincular paciente"
+                                                        className="cursor-pointer rounded-lg border border-slate-200 p-1.5 text-slate-600 transition-colors hover:bg-slate-100"
+                                                    >
+                                                        <SquarePen className="h-3.5 w-3.5" />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => {
+                                                            setErroExclusao('');
+                                                            setLeitoParaExcluir(leito);
+                                                        }}
+                                                        title="Excluir leito"
+                                                        className="cursor-pointer rounded-lg bg-red-50 p-1.5 text-red-600 transition-colors hover:bg-red-100"
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                    </button>
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
                                 ))}
@@ -585,7 +417,7 @@ export function Leitos() {
                                         required
                                         value={numeroLeito}
                                         onChange={(e) => setNumeroLeito(e.target.value)}
-                                        placeholder="Ex: 105"
+                                        placeholder="Ex: 102"
                                         className="w-full rounded-lg border border-slate-200 px-3.5 py-2 text-sm text-slate-800 focus:border-[#0E9F9E] focus:outline-none"
                                     />
                                 </div>
@@ -626,20 +458,31 @@ export function Leitos() {
 
                             <div>
                                 <label className="mb-1 block text-xs font-medium text-slate-600">
-                                    Paciente alocado (opcional)
+                                    ID do Paciente alocado (opcional)
                                 </label>
-                                <select
-                                    value={idPaciente}
-                                    onChange={(e) => setIdPaciente(e.target.value)}
-                                    className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-800 focus:border-[#0E9F9E] focus:outline-none"
-                                >
-                                    <option value="">Nenhum paciente (leito desocupado)</option>
-                                    {pacientes.map((p) => (
-                                        <option key={p.idPaciente} value={p.idPaciente}>
-                                            #{p.idPaciente} — {p.nome}
-                                        </option>
-                                    ))}
-                                </select>
+                                {pacientes.length > 0 ? (
+                                    <select
+                                        value={idPaciente}
+                                        onChange={(e) => setIdPaciente(e.target.value)}
+                                        className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-800 focus:border-[#0E9F9E] focus:outline-none"
+                                    >
+                                        <option value="">Nenhum paciente (leito desocupado)</option>
+                                        {pacientes.map((p) => (
+                                            <option key={p.idPaciente} value={p.idPaciente}>
+                                                #{p.idPaciente} — {p.nome}
+                                            </option>
+                                        ))}
+                                    </select>
+                                ) : (
+                                    <input
+                                        type="number"
+                                        min={1}
+                                        value={idPaciente}
+                                        onChange={(e) => setIdPaciente(e.target.value)}
+                                        placeholder="Ex: 1 (deixe vazio se estiver livre)"
+                                        className="w-full rounded-lg border border-slate-200 px-3.5 py-2 text-sm text-slate-800 focus:border-[#0E9F9E] focus:outline-none"
+                                    />
+                                )}
                             </div>
 
                             <div className="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
@@ -663,7 +506,7 @@ export function Leitos() {
                 </div>
             )}
 
-            {/* Modal: Editar Leito */}
+            {/* Modal: Editar Leito / Vincular Paciente */}
             {leitoParaEditar && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
                     <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
@@ -703,25 +546,41 @@ export function Leitos() {
 
                             <div>
                                 <label className="mb-1 block text-xs font-medium text-slate-600">
-                                    Paciente alocado
+                                    ID do Paciente alocado (deixe vazio para desocupar)
                                 </label>
-                                <select
-                                    value={idPaciente}
-                                    onChange={(e) => {
-                                        setIdPaciente(e.target.value);
-                                        if (!e.target.value && statusLeito === 'OCUPADO') {
-                                            setStatusLeito('LIVRE');
-                                        }
-                                    }}
-                                    className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-800 focus:border-[#0E9F9E] focus:outline-none"
-                                >
-                                    <option value="">Nenhum paciente (desocupar leito)</option>
-                                    {pacientes.map((p) => (
-                                        <option key={p.idPaciente} value={p.idPaciente}>
-                                            #{p.idPaciente} — {p.nome}
-                                        </option>
-                                    ))}
-                                </select>
+                                {pacientes.length > 0 ? (
+                                    <select
+                                        value={idPaciente}
+                                        onChange={(e) => {
+                                            setIdPaciente(e.target.value);
+                                            if (!e.target.value && statusLeito === 'OCUPADO') {
+                                                setStatusLeito('LIVRE');
+                                            }
+                                        }}
+                                        className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-800 focus:border-[#0E9F9E] focus:outline-none"
+                                    >
+                                        <option value="">Nenhum paciente (desocupar leito)</option>
+                                        {pacientes.map((p) => (
+                                            <option key={p.idPaciente} value={p.idPaciente}>
+                                                #{p.idPaciente} — {p.nome}
+                                            </option>
+                                        ))}
+                                    </select>
+                                ) : (
+                                    <input
+                                        type="number"
+                                        min={1}
+                                        value={idPaciente}
+                                        onChange={(e) => {
+                                            setIdPaciente(e.target.value);
+                                            if (!e.target.value && statusLeito === 'OCUPADO') {
+                                                setStatusLeito('LIVRE');
+                                            }
+                                        }}
+                                        placeholder="Ex: 1 (vazio para desocupar)"
+                                        className="w-full rounded-lg border border-slate-200 px-3.5 py-2 text-sm text-slate-800 focus:border-[#0E9F9E] focus:outline-none"
+                                    />
+                                )}
                             </div>
 
                             <div>
@@ -783,9 +642,9 @@ export function Leitos() {
                         <div className="mt-4 flex items-start gap-2.5 rounded-xl bg-red-50 p-3.5 text-left text-xs text-red-700">
                             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                             <span>
-                Esta ação não pode ser desfeita. Certifique-se de que o leito
-                está livre e sem sensores vinculados antes de removê-lo.
-              </span>
+                                Esta ação não pode ser desfeita. Certifique-se de que o leito
+                                está livre e sem sensores vinculados antes de removê-lo.
+                            </span>
                         </div>
 
                         {erroExclusao && (

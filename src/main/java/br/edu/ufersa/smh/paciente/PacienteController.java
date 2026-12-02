@@ -21,7 +21,7 @@ import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequiredArgsConstructor
-@RolesAllowed({"MEDICO", "ENFERMAGEM"})
+@RolesAllowed({"ADMIN", "MEDICO", "ENFERMAGEM"})
 @RequestMapping("/api/v3/pacientes")
 public class PacienteController {
     private final PacienteService pacienteService;

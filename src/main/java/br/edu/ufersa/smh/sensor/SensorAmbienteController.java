@@ -14,7 +14,7 @@ import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
-@RolesAllowed("MANUTENCAO")
+@RolesAllowed({"ADMIN", "MANUTENCAO"})
 @RequestMapping("/api/v3/leitos/{numeroLeito}/sensores")
 public class SensorAmbienteController {
     private final SensorAmbienteService sensorAmbienteService;

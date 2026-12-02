@@ -17,6 +17,7 @@ import {
     Loader2,
 } from 'lucide-react';
 import { usuarioService } from '../services/usuarioService';
+import { extrairMensagemErro } from '../utils/errorHandler';
 import type { CargoUsuario, UsuarioResponse } from '../types/usuario';
 
 type ModoTela = 'LISTAGEM' | 'NOVO' | 'EDITAR';
@@ -31,47 +32,6 @@ interface ConfigPerfil {
     permissoes: string[];
 }
 
-const STORAGE_USUARIOS_KEY = 'smh_usuarios_mock_v1';
-
-const USUARIOS_INICIAIS_MOCK: UsuarioResponse[] = [
-    {
-        nome: 'Dr. Carlos Mendes',
-        login: 'carlos.mendes@hospital.com',
-        cpf: '12345678901',
-        cargo: 'ADMIN',
-    },
-    {
-        nome: 'Dra. Helena Nogueira',
-        login: 'helena.nogueira@hospital.com',
-        cpf: '23456789012',
-        cargo: 'MEDICO',
-    },
-    {
-        nome: 'Dr. Rodrigo Vasconcelos',
-        login: 'rodrigo.vasconcelos@hospital.com',
-        cpf: '34567890123',
-        cargo: 'MEDICO',
-    },
-    {
-        nome: 'Enf. Mariana Almeida',
-        login: 'mariana.almeida@hospital.com',
-        cpf: '45678901234',
-        cargo: 'ENFERMAGEM',
-    },
-    {
-        nome: 'Enf. Lucas Ferreira',
-        login: 'lucas.ferreira@hospital.com',
-        cpf: '56789012345',
-        cargo: 'ENFERMAGEM',
-    },
-    {
-        nome: 'Téc. Roberto Nascimento',
-        login: 'roberto.nascimento@hospital.com',
-        cpf: '67890123456',
-        cargo: 'MANUTENCAO',
-    },
-];
-
 const PERFIS: ConfigPerfil[] = [
     {
         cargo: 'MEDICO',
@@ -85,7 +45,6 @@ const PERFIS: ConfigPerfil[] = [
             'Visualizar pacientes e leitos',
             'Acessar histórico de monitoramento',
             'Cadastrar e dar alta a pacientes',
-            'Acompanhar alertas clínicos',
         ],
     },
     {
@@ -99,7 +58,7 @@ const PERFIS: ConfigPerfil[] = [
         permissoes: [
             'Visualizar pacientes e leitos',
             'Acessar histórico de monitoramento',
-            'Cadastrar pacientes',
+            'Cadastrar e dar alta a pacientes',
         ],
     },
     {
@@ -116,22 +75,6 @@ const PERFIS: ConfigPerfil[] = [
             'Colocar leitos em manutenção',
         ],
     },
-    {
-        cargo: 'ADMIN',
-        titulo: 'Gerente',
-        descricao:
-            'Acesso total ao sistema, gestão de usuários, relatórios e configurações.',
-        badgeStyle: 'bg-purple-50 text-purple-600',
-        avatarStyle: 'bg-purple-100 text-purple-700',
-        iconBg: 'bg-purple-50 text-purple-600',
-        permissoes: [
-            'Visualizar pacientes e leitos',
-            'Acessar histórico de monitoramento',
-            'Gerenciar alertas',
-            'Gerar relatórios',
-            'Gerenciar usuários',
-        ],
-    },
 ];
 
 function getConfigPerfil(cargo?: CargoUsuario): ConfigPerfil {
@@ -144,37 +87,18 @@ function getIniciais(nome: string): string {
     return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
 }
 
+function formatarCPF(valor: string): string {
+    const digits = valor.replace(/\D/g, '').slice(0, 11);
+    return digits
+        .replace(/(\d{3})(\d)/, '$1.$2')
+        .replace(/(\d{3})(\d)/, '$1.$2')
+        .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+}
+
 function dataUmAnoFrente(): string {
     const d = new Date();
     d.setFullYear(d.getFullYear() + 1);
     return d.toISOString().split('T')[0];
-}
-
-function lerUsuariosLocais(): UsuarioResponse[] {
-    try {
-        const raw = localStorage.getItem(STORAGE_USUARIOS_KEY);
-        if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-                return parsed;
-            }
-        }
-    } catch {
-        // fallback para seed inicial
-    }
-    localStorage.setItem(
-        STORAGE_USUARIOS_KEY,
-        JSON.stringify(USUARIOS_INICIAIS_MOCK)
-    );
-    return USUARIOS_INICIAIS_MOCK;
-}
-
-function salvarUsuariosLocais(lista: UsuarioResponse[]) {
-    try {
-        localStorage.setItem(STORAGE_USUARIOS_KEY, JSON.stringify(lista));
-    } catch {
-        // ignora erro de quota
-    }
 }
 
 export function Usuarios() {
@@ -199,7 +123,6 @@ export function Usuarios() {
     const [cargoSelecionado, setCargoSelecionado] =
         useState<CargoUsuario>('MEDICO');
     const [dataLimite, setDataLimite] = useState(dataUmAnoFrente());
-    const [idAdmin, setIdAdmin] = useState('1');
     const [mostrarSenha, setMostrarSenha] = useState(false);
 
     // Modal excluir & feedback
@@ -210,16 +133,17 @@ export function Usuarios() {
 
     async function carregarUsuarios() {
         setLoading(true);
+        setErro('');
         try {
             const listaApi = await usuarioService.listar();
-            if (Array.isArray(listaApi) && listaApi.length > 0) {
-                setUsuarios(listaApi);
-                salvarUsuariosLocais(listaApi);
-            } else {
-                setUsuarios(lerUsuariosLocais());
-            }
-        } catch {
-            setUsuarios(lerUsuariosLocais());
+            setUsuarios(listaApi);
+        } catch (err) {
+            setErro(
+                extrairMensagemErro(
+                    err,
+                    'Não foi possível carregar os usuários. Verifique se você está logado como Administrador.'
+                )
+            );
         } finally {
             setLoading(false);
         }
@@ -235,7 +159,8 @@ export function Usuarios() {
             const matchBusca =
                 !termo ||
                 u.nome.toLowerCase().includes(termo) ||
-                u.login.toLowerCase().includes(termo);
+                u.login.toLowerCase().includes(termo) ||
+                (u.cpf && u.cpf.includes(termo.replace(/\D/g, '')));
             const matchPerfil =
                 filtroPerfil === 'TODOS' || u.cargo === filtroPerfil;
             return matchBusca && matchPerfil;
@@ -269,7 +194,7 @@ export function Usuarios() {
         setUsuarioEditando(usuario);
         setNome(usuario.nome);
         setLogin(usuario.login);
-        setCpf(usuario.cpf ?? '');
+        setCpf(formatarCPF(usuario.cpf ?? ''));
         setSenha('');
         setConfirmarSenha('');
         setCargoSelecionado(usuario.cargo ?? 'MEDICO');
@@ -285,52 +210,42 @@ export function Usuarios() {
             return;
         }
 
-        const cpfLimpo =
-            cpf.replace(/\D/g, '') || String(Date.now()).slice(-11);
-
-        if (usuarios.some((u) => u.login.toLowerCase() === login.trim().toLowerCase())) {
-            setErro('Já existe um usuário cadastrado com este login/e-mail.');
+        const cpfLimpo = cpf.replace(/\D/g, '');
+        if (cpfLimpo.length !== 11) {
+            setErro('Informe um CPF válido com 11 dígitos.');
             return;
         }
 
         setSalvando(true);
-
         try {
-            await usuarioService
-                .cadastrarAutorizacaoCpf({
-                    cpf: cpfLimpo,
-                    cargo: cargoSelecionado,
-                    idAdmin: Number(idAdmin) || 1,
-                    dataLimiteHabilitado: dataLimite,
-                })
-                .catch(() => {});
-
-            await usuarioService
-                .cadastrarUsuario({
-                    nome: nome.trim(),
-                    cpf: cpfLimpo,
-                    login: login.trim(),
-                    senha,
-                })
-                .catch(() => {});
-        } finally {
-            const novoUsuario: UsuarioResponse = {
-                nome: nome.trim(),
-                login: login.trim(),
+            // 1. Habilita o CPF no AdminController (/api/v3/admins)
+            await usuarioService.cadastrarAutorizacaoCpf({
                 cpf: cpfLimpo,
                 cargo: cargoSelecionado,
-            };
-            const atualizados = [novoUsuario, ...usuarios];
-            setUsuarios(atualizados);
-            salvarUsuariosLocais(atualizados);
+                idAdmin: 1,
+                dataLimiteHabilitado: dataLimite,
+            });
+
+            // 2. Cria a conta do usuário (/api/v3/usuarios)
+            await usuarioService.cadastrarUsuario({
+                nome: nome.trim(),
+                cpf: cpfLimpo,
+                login: login.trim(),
+                senha,
+            });
+
             setModoTela('LISTAGEM');
+            await carregarUsuarios();
+        } catch (err) {
+            setErro(extrairMensagemErro(err, 'Erro ao cadastrar usuário.'));
+        } finally {
             setSalvando(false);
         }
     }
 
     async function handleSalvarEdicao(e: FormEvent) {
         e.preventDefault();
-        if (!usuarioEditando) return;
+        if (!usuarioEditando || !usuarioEditando.cpf) return;
         setErro('');
 
         if (senha && senha !== confirmarSenha) {
@@ -338,12 +253,9 @@ export function Usuarios() {
             return;
         }
 
-        const cpfAlvo =
-            cpf.replace(/\D/g, '') ||
-            usuarioEditando.cpf ||
-            String(Date.now()).slice(-11);
-
+        const cpfAlvo = usuarioEditando.cpf.replace(/\D/g, '');
         setSalvando(true);
+
         try {
             const patchPayload: { login?: string; senha?: string } = {};
             if (login.trim() && login.trim() !== usuarioEditando.login) {
@@ -354,52 +266,35 @@ export function Usuarios() {
             }
 
             if (Object.keys(patchPayload).length > 0) {
-                await usuarioService
-                    .atualizarUsuario(cpfAlvo, patchPayload)
-                    .catch(() => {});
+                await usuarioService.atualizarUsuario(cpfAlvo, patchPayload);
             }
 
             if (usuarioEditando.cargo !== cargoSelecionado) {
-                await usuarioService
-                    .atualizarCargoCpf(cpfAlvo, cargoSelecionado)
-                    .catch(() => {});
+                await usuarioService.atualizarCargoCpf(cpfAlvo, cargoSelecionado);
             }
-        } finally {
-            const atualizados = usuarios.map((u) =>
-                u.login === usuarioEditando.login
-                    ? {
-                        ...u,
-                        nome: nome.trim() || u.nome,
-                        login: login.trim(),
-                        cpf: cpfAlvo,
-                        cargo: cargoSelecionado,
-                    }
-                    : u
-            );
-            setUsuarios(atualizados);
-            salvarUsuariosLocais(atualizados);
+
             setModoTela('LISTAGEM');
+            await carregarUsuarios();
+        } catch (err) {
+            setErro(extrairMensagemErro(err, 'Erro ao atualizar usuário.'));
+        } finally {
             setSalvando(false);
         }
     }
 
     async function handleExcluirUsuario() {
-        if (!usuarioParaExcluir) return;
-
+        if (!usuarioParaExcluir?.cpf) return;
+        setErro('');
         setSalvando(true);
+
         try {
-            if (usuarioParaExcluir.cpf) {
-                await usuarioService
-                    .removerUsuario(usuarioParaExcluir.cpf)
-                    .catch(() => {});
-            }
-        } finally {
-            const atualizados = usuarios.filter(
-                (u) => u.login !== usuarioParaExcluir.login
-            );
-            setUsuarios(atualizados);
-            salvarUsuariosLocais(atualizados);
+            await usuarioService.removerUsuario(usuarioParaExcluir.cpf);
             setUsuarioParaExcluir(null);
+            await carregarUsuarios();
+        } catch (err) {
+            setErro(extrairMensagemErro(err, 'Erro ao remover usuário.'));
+            setUsuarioParaExcluir(null);
+        } finally {
             setSalvando(false);
         }
     }
@@ -426,8 +321,8 @@ export function Usuarios() {
                         </button>
                         <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
                         <span className="font-semibold text-[#0E9F9E]">
-              {isEdicao ? 'Editar usuário' : 'Novo usuário'}
-            </span>
+                            {isEdicao ? 'Editar usuário' : 'Novo usuário'}
+                        </span>
                     </nav>
                 </div>
 
@@ -450,7 +345,7 @@ export function Usuarios() {
                             <p className="mt-0.5 text-xs text-slate-400">
                                 {isEdicao
                                     ? 'Atualize as credenciais e o perfil de acesso do colaborador.'
-                                    : 'Preencha as informações para criar um novo usuário no sistema.'}
+                                    : 'Preencha as informações para habilitar o CPF e criar o acesso no sistema.'}
                             </p>
                         </div>
 
@@ -462,23 +357,24 @@ export function Usuarios() {
                                 <input
                                     type="text"
                                     required
+                                    disabled={isEdicao}
                                     value={nome}
                                     onChange={(e) => setNome(e.target.value)}
                                     placeholder="Digite o nome completo"
-                                    className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:border-[#0E9F9E] focus:outline-none"
+                                    className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:border-[#0E9F9E] focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
                                 />
                             </div>
 
                             <div>
                                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                                    Login / E-mail institucional
+                                    Login de acesso
                                 </label>
                                 <input
                                     type="text"
                                     required
                                     value={login}
                                     onChange={(e) => setLogin(e.target.value)}
-                                    placeholder="Digite o login ou e-mail"
+                                    placeholder="Ex: joao.silva"
                                     className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:border-[#0E9F9E] focus:outline-none"
                                 />
                             </div>
@@ -491,11 +387,14 @@ export function Usuarios() {
                                 </label>
                                 <input
                                     type="text"
+                                    inputMode="numeric"
+                                    maxLength={14}
                                     required
+                                    disabled={isEdicao}
                                     value={cpf}
-                                    onChange={(e) => setCpf(e.target.value)}
+                                    onChange={(e) => setCpf(formatarCPF(e.target.value))}
                                     placeholder="000.000.000-00"
-                                    className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:border-[#0E9F9E] focus:outline-none"
+                                    className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:border-[#0E9F9E] focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
                                 />
                             </div>
 
@@ -507,6 +406,7 @@ export function Usuarios() {
                                     <input
                                         type="date"
                                         required
+                                        min={new Date().toISOString().split('T')[0]}
                                         value={dataLimite}
                                         onChange={(e) => setDataLimite(e.target.value)}
                                         className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:border-[#0E9F9E] focus:outline-none"
@@ -568,16 +468,6 @@ export function Usuarios() {
                             <code className="text-slate-600">@#$%^&+=!_</code>).
                         </p>
 
-                        {!isEdicao && (
-                            <div className="hidden">
-                                <input
-                                    type="number"
-                                    value={idAdmin}
-                                    onChange={(e) => setIdAdmin(e.target.value)}
-                                />
-                            </div>
-                        )}
-
                         <div className="flex justify-end gap-3 border-t border-slate-100 pt-5">
                             <button
                                 type="button"
@@ -607,7 +497,7 @@ export function Usuarios() {
                                 Perfil de acesso
                             </h2>
                             <p className="mt-0.5 text-xs text-slate-400">
-                                Escolha o perfil que melhor representa a função do usuário.
+                                Escolha o cargo que define as permissões deste usuário.
                             </p>
                         </div>
 
@@ -625,17 +515,17 @@ export function Usuarios() {
                                                 : 'border-slate-200 hover:border-slate-300'
                                         }`}
                                     >
-                    <span
-                        className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                            selecionado
-                                ? 'border-[#0E9F9E]'
-                                : 'border-slate-300'
-                        }`}
-                    >
-                      {selecionado && (
-                          <span className="h-2 w-2 rounded-full bg-[#0E9F9E]" />
-                      )}
-                    </span>
+                                        <span
+                                            className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                                selecionado
+                                                    ? 'border-[#0E9F9E]'
+                                                    : 'border-slate-300'
+                                            }`}
+                                        >
+                                            {selecionado && (
+                                                <span className="h-2 w-2 rounded-full bg-[#0E9F9E]" />
+                                            )}
+                                        </span>
 
                                         <div
                                             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${perfil.iconBg}`}
@@ -648,9 +538,6 @@ export function Usuarios() {
                                             )}
                                             {perfil.cargo === 'MANUTENCAO' && (
                                                 <Wrench className="h-4 w-4" />
-                                            )}
-                                            {perfil.cargo === 'ADMIN' && (
-                                                <Shield className="h-4 w-4" />
                                             )}
                                         </div>
 
@@ -667,7 +554,6 @@ export function Usuarios() {
                             })}
                         </div>
 
-                        {/* Box de Permissões do Perfil Selecionado */}
                         <div className="rounded-xl bg-emerald-50/70 p-4">
                             <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
                                 <Shield className="h-3.5 w-3.5 text-emerald-600" />
@@ -701,7 +587,7 @@ export function Usuarios() {
             </div>
 
             {erro && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                     {erro}
                 </div>
             )}
@@ -718,7 +604,7 @@ export function Usuarios() {
                                 setBusca(e.target.value);
                                 setPaginaAtual(1);
                             }}
-                            placeholder="Buscar usuário..."
+                            placeholder="Buscar usuário ou CPF..."
                             className="w-full rounded-lg border border-slate-200 py-2 pr-3 pl-9 text-sm text-slate-700 placeholder:text-slate-400 focus:border-[#0E9F9E] focus:outline-none"
                         />
                     </div>
@@ -735,7 +621,6 @@ export function Usuarios() {
                         <option value="MEDICO">Médico</option>
                         <option value="ENFERMAGEM">Enfermagem</option>
                         <option value="MANUTENCAO">Manutenção</option>
-                        <option value="ADMIN">Gerente</option>
                     </select>
                 </div>
 
@@ -758,10 +643,10 @@ export function Usuarios() {
                 ) : usuariosPaginados.length === 0 ? (
                     <div className="py-16 text-center">
                         <p className="text-sm font-medium text-slate-600">
-                            Nenhum usuário encontrado.
+                            Nenhum usuário cadastrado ainda.
                         </p>
                         <p className="mt-1 text-xs text-slate-400">
-                            Clique em “Novo usuário” para cadastrar um colaborador.
+                            Clique em “Novo usuário” para habilitar um CPF e cadastrar o primeiro colaborador.
                         </p>
                     </div>
                 ) : (
@@ -770,9 +655,9 @@ export function Usuarios() {
                             <thead className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold text-slate-500">
                             <tr>
                                 <th className="px-6 py-3.5">Usuário</th>
-                                <th className="px-6 py-3.5">Login / E-mail</th>
+                                <th className="px-6 py-3.5">CPF</th>
+                                <th className="px-6 py-3.5">Login</th>
                                 <th className="px-6 py-3.5">Perfil</th>
-                                <th className="px-6 py-3.5">Status</th>
                                 <th className="px-6 py-3.5 text-right">Ações</th>
                             </tr>
                             </thead>
@@ -781,7 +666,7 @@ export function Usuarios() {
                                 const cfg = getConfigPerfil(usuario.cargo);
                                 return (
                                     <tr
-                                        key={usuario.login}
+                                        key={usuario.cpf || usuario.login}
                                         className="transition-colors hover:bg-slate-50/70"
                                     >
                                         <td className="px-6 py-3.5">
@@ -792,24 +677,22 @@ export function Usuarios() {
                                                     {getIniciais(usuario.nome)}
                                                 </div>
                                                 <span className="font-semibold text-slate-800">
-                            {usuario.nome}
-                          </span>
+                                                        {usuario.nome}
+                                                    </span>
                                             </div>
+                                        </td>
+                                        <td className="px-6 py-3.5 text-slate-500">
+                                            {usuario.cpf ? formatarCPF(usuario.cpf) : '-'}
                                         </td>
                                         <td className="px-6 py-3.5 text-slate-500">
                                             {usuario.login}
                                         </td>
                                         <td className="px-6 py-3.5">
-                        <span
-                            className={`inline-block rounded-md px-2.5 py-1 text-xs font-semibold ${cfg.badgeStyle}`}
-                        >
-                          {usuario.cargo ? cfg.titulo : 'Colaborador'}
-                        </span>
-                                        </td>
-                                        <td className="px-6 py-3.5">
-                        <span className="inline-block rounded-md bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-600">
-                          Ativo
-                        </span>
+                                                <span
+                                                    className={`inline-block rounded-md px-2.5 py-1 text-xs font-semibold ${cfg.badgeStyle}`}
+                                                >
+                                                    {usuario.cargo ? cfg.titulo : 'Colaborador'}
+                                                </span>
                                         </td>
                                         <td className="px-6 py-3.5">
                                             <div className="flex items-center justify-end gap-2">
@@ -839,10 +722,10 @@ export function Usuarios() {
 
                 {/* Paginação */}
                 <div className="flex items-center justify-between border-t border-slate-100 px-6 py-3.5 text-xs text-slate-500">
-          <span>
-            Mostrando {usuariosPaginados.length} de {usuariosFiltrados.length}{' '}
-              usuários
-          </span>
+                    <span>
+                        Mostrando {usuariosPaginados.length} de {usuariosFiltrados.length}{' '}
+                        usuários
+                    </span>
 
                     <div className="flex items-center gap-2">
                         <button
@@ -853,8 +736,8 @@ export function Usuarios() {
                             <ChevronLeft className="h-4 w-4" />
                         </button>
                         <span className="rounded-md bg-[#0E9F9E] px-2.5 py-1 font-semibold text-white">
-              {paginaAtual}
-            </span>
+                            {paginaAtual}
+                        </span>
                         <button
                             disabled={paginaAtual >= totalPaginas}
                             onClick={() =>
@@ -890,9 +773,8 @@ export function Usuarios() {
                         <div className="mt-4 flex items-start gap-2.5 rounded-xl bg-red-50 p-3.5 text-left text-xs text-red-700">
                             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                             <span>
-                Esta ação não pode ser desfeita. Todas as informações e acessos
-                do usuário serão removidos permanentemente.
-              </span>
+                                Esta ação não pode ser desfeita. O acesso deste colaborador será removido.
+                            </span>
                         </div>
 
                         <div className="mt-6 flex justify-center gap-3">

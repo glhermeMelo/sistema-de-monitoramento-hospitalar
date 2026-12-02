@@ -110,7 +110,9 @@ class LeitoService {
         return new LeitoResponse(
                 leito.getNumeroLeito(),
                 leito.getLocalizacao(),
-                leito.getStatusLeito()
+                leito.getStatusLeito(),
+                leito.getPaciente() != null ? leito.getPaciente().getIdPaciente() : null,
+                leito.getPaciente() != null ? leito.getPaciente().getNome().nome() : null
         );
     }
 }

@@ -3,25 +3,76 @@ import {
     Home,
     Users,
     BedDouble,
-    Bell,
     UserCog,
     Wrench,
     LogOut,
 } from 'lucide-react';
 import { Logo } from './Logo';
 import { authService } from '../services/authService';
+import type { CargoUsuario } from '../types/usuario';
 
-const menuItems = [
-    { to: '/dashboard', label: 'Dashboard', icon: Home },
-    { to: '/pacientes', label: 'Pacientes', icon: Users },
-    { to: '/leitos', label: 'Leitos', icon: BedDouble },
-    { to: '/alertas', label: 'Alertas', icon: Bell },
-    { to: '/usuarios', label: 'Usuários', icon: UserCog },
-    { to: '/manutencao', label: 'Manutenção', icon: Wrench },
+interface MenuItem {
+    to: string;
+    label: string;
+    icon: typeof Home;
+    roles: CargoUsuario[];
+}
+
+const menuItems: MenuItem[] = [
+    {
+        to: '/dashboard',
+        label: 'Dashboard',
+        icon: Home,
+        roles: ['ADMIN', 'MEDICO', 'ENFERMAGEM'],
+    },
+    {
+        to: '/pacientes',
+        label: 'Pacientes',
+        icon: Users,
+        roles: ['ADMIN', 'MEDICO', 'ENFERMAGEM'],
+    },
+    {
+        to: '/leitos',
+        label: 'Leitos',
+        icon: BedDouble,
+        roles: ['ADMIN', 'MEDICO', 'ENFERMAGEM', 'MANUTENCAO'],
+    },
+    {
+        to: '/usuarios',
+        label: 'Usuários',
+        icon: UserCog,
+        roles: ['ADMIN'],
+    },
+    {
+        to: '/manutencao',
+        label: 'Manutenção',
+        icon: Wrench,
+        roles: ['ADMIN', 'MANUTENCAO'],
+    },
 ];
+
+const cargoLabelMap: Record<CargoUsuario, string> = {
+    ADMIN: 'Administrador',
+    MEDICO: 'Médico(a)',
+    ENFERMAGEM: 'Enfermagem',
+    MANUTENCAO: 'Manutenção',
+};
 
 export function AppLayout() {
     const navigate = useNavigate();
+    const usuario = authService.getUsuarioLogado();
+
+    const menuFiltrado = menuItems.filter((item) =>
+        usuario?.role ? item.roles.includes(usuario.role) : false
+    );
+
+    const iniciais = usuario?.login
+        ? usuario.login.slice(0, 2).toUpperCase()
+        : 'SM';
+
+    const cargoFormatado = usuario?.role
+        ? cargoLabelMap[usuario.role] ?? usuario.role
+        : 'Equipe Hospitalar';
 
     function handleLogout() {
         authService.logout();
@@ -38,7 +89,7 @@ export function AppLayout() {
                     </div>
 
                     <nav className="space-y-1.5">
-                        {menuItems.map(({ to, label, icon: Icon }) => (
+                        {menuFiltrado.map(({ to, label, icon: Icon }) => (
                             <NavLink
                                 key={to}
                                 to={to}
@@ -70,24 +121,15 @@ export function AppLayout() {
             <div className="flex flex-1 flex-col">
                 {/* Topbar */}
                 <header className="flex h-16 items-center justify-end gap-5 border-b border-slate-100 bg-white px-8">
-                    <button
-                        onClick={() => navigate('/alertas')}
-                        className="relative cursor-pointer rounded-full p-2 text-slate-600 hover:bg-slate-100"
-                        title="Notificações"
-                    >
-                        <Bell className="h-5 w-5" />
-                        <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white">
-              3
-            </span>
-                    </button>
-
                     <div className="flex items-center gap-3">
                         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0E9F9E]/15 text-sm font-bold text-[#0E9F9E]">
-                            SM
+                            {iniciais}
                         </div>
                         <div className="leading-tight">
-                            <p className="text-sm font-semibold text-slate-800">Usuário Logado</p>
-                            <p className="text-xs text-slate-400">Equipe Hospitalar</p>
+                            <p className="text-sm font-semibold text-slate-800">
+                                {usuario?.login ?? 'Usuário Logado'}
+                            </p>
+                            <p className="text-xs text-slate-400">{cargoFormatado}</p>
                         </div>
                     </div>
                 </header>

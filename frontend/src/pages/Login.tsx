@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { User, Lock, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { authService } from '../services/authService';
+import { extrairMensagemErro } from '../utils/errorHandler';
 
 export function Login() {
     const navigate = useNavigate();
@@ -20,11 +21,13 @@ export function Login() {
         try {
             await authService.login({ login: login.trim(), senha });
             navigate('/dashboard');
-        } catch (err: any) {
-            const msg =
-                err.response?.data?.message ||
-                'Não foi possível entrar. Verifique seu usuário e senha.';
-            setError(msg);
+        } catch (err) {
+            setError(
+                extrairMensagemErro(
+                    err,
+                    'Não foi possível entrar. Verifique seu usuário e senha.'
+                )
+            );
         } finally {
             setLoading(false);
         }
