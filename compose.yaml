@@ -13,7 +13,7 @@ services:
       - 'JWT_SECRET=${JWT_SECRET}'
       - 'JWT_ISSUER=${JWT_ISSUER}'
       - 'COAP_PORTA=${COAP_PORTA:-5683}'
-      - 'COAP_SERVIDOR=${COAP_NOME_SERVIDOR:-smh-coap}'
+      - 'COAP_NOME_SERVIDOR=${COAP_NOME_SERVIDOR:-smh-coap}'
     depends_on:
       db:
         condition: service_healthy
