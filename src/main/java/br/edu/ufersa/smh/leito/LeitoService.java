@@ -9,8 +9,8 @@ import br.edu.ufersa.smh.leito.exception.LeitoOcupadoException;
 import br.edu.ufersa.smh.leito.model.Leito;
 import br.edu.ufersa.smh.leito.model.StatusLeito;
 import br.edu.ufersa.smh.paciente.Paciente;
-import br.edu.ufersa.smh.paciente.exception.PacienteNaoEncontradoException;
 import br.edu.ufersa.smh.paciente.PacienteRepository;
+import br.edu.ufersa.smh.paciente.exception.PacienteNaoEncontradoException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,7 +43,10 @@ class LeitoService {
 
         Leito leito = new Leito(
                 dto.numeroLeito(),
+                dto.codigo(),
                 dto.localizacao(),
+                dto.ala(),
+                dto.equipamentos(),
                 statusInicial(dto),
                 pacienteDe(dto.idPaciente())
         );
@@ -57,7 +60,10 @@ class LeitoService {
 
         Leito leito = new Leito(
                 numeroLeito,
+                dto.codigo(),
                 dto.localizacao(),
+                dto.ala(),
+                dto.equipamentos(),
                 statusInicial(dto),
                 pacienteDe(dto.idPaciente())
         );
@@ -69,11 +75,22 @@ class LeitoService {
     public LeitoResponse atualizarLeitoParcial(Integer numeroLeito, LeitoPatchDTO dto) {
         Leito antes = validarLeito(numeroLeito);
 
+        Paciente pacienteAtualizado = dto.idPaciente() != null
+                ? pacienteDe(dto.idPaciente())
+                : antes.getPaciente();
+
+        StatusLeito statusAtualizado = dto.statusLeito() != null
+                ? dto.statusLeito()
+                : (dto.idPaciente() != null ? StatusLeito.OCUPADO : antes.getStatusLeito());
+
         Leito leito = new Leito(
                 numeroLeito,
+                dto.codigo() != null ? dto.codigo() : antes.getCodigo(),
                 dto.localizacao() != null ? dto.localizacao() : antes.getLocalizacao(),
-                dto.statusLeito() != null ? dto.statusLeito() : antes.getStatusLeito(),
-                antes.getPaciente()
+                dto.ala() != null ? dto.ala() : antes.getAla(),
+                dto.equipamentos() != null ? dto.equipamentos() : antes.getEquipamentos(),
+                statusAtualizado,
+                pacienteAtualizado
         );
 
         return toResponse(leitoRepository.save(leito));
@@ -85,7 +102,7 @@ class LeitoService {
         if (leito.getStatusLeito() == StatusLeito.OCUPADO)
             throw new LeitoOcupadoException("O leito está ocupado, desocupe-o antes");
 
-        leitoRepository.delete(validarLeito(numeroLeito));
+        leitoRepository.delete(leito);
     }
 
     private Leito validarLeito(Integer numeroLeito) {
@@ -109,8 +126,13 @@ class LeitoService {
     private LeitoResponse toResponse(Leito leito) {
         return new LeitoResponse(
                 leito.getNumeroLeito(),
+                leito.getCodigo(),
                 leito.getLocalizacao(),
-                leito.getStatusLeito()
+                leito.getAla(),
+                leito.getEquipamentos(),
+                leito.getStatusLeito(),
+                leito.getPaciente() != null ? leito.getPaciente().getIdPaciente() : null,
+                leito.getPaciente() != null ? leito.getPaciente().getNome().nome() : null
         );
     }
 }

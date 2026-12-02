@@ -6,6 +6,12 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 public record LeitoResponse(
         Integer numeroLeito,
+        String codigo,
         String localizacao,
-        StatusLeito statusLeito) {
+        String ala,
+        String equipamentos,
+        StatusLeito statusLeito,
+        Integer idPaciente,
+        String nomePaciente
+) {
 }

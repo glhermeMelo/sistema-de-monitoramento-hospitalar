@@ -28,5 +28,13 @@ public record UsuarioDTO(
         @Pattern(
                 regexp = "^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!_])(?=\\S+$).{8,}$",
                 message = "A senha deve ter no mínimo 8 caracteres, com letra maiúscula, minúscula, número e caractere especial")
-        String senha) {
+        String senha,
+
+        @Size(max = 20, message = "O telefone deve ter no máximo 20 caracteres")
+        String telefone,
+
+        Boolean ativo,
+
+        String observacoes
+) {
 }

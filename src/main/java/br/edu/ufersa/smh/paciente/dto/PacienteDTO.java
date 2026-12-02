@@ -23,7 +23,21 @@ public record PacienteDTO(
         @NotNull
         @Past(message = "A data de nascimento deve ser passada")
         @JsonFormat(pattern = "dd/MM/yyyy")
-        LocalDate dataNascimento
-) {
+        LocalDate dataNascimento,
 
+        String sexo,
+        String telefone,
+        @Email(message = "E-mail inválido")
+        String email,
+        String endereco,
+        String numero,
+        String complemento,
+        String bairro,
+        String cidade,
+        String estado,
+        String cep,
+        String statusClinico,
+        String observacoes,
+        String numeroLeito
+) {
 }

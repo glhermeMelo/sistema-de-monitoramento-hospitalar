@@ -83,11 +83,11 @@ export function AppLayout() {
 
                     <div className="flex items-center gap-3">
                         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0E9F9E]/15 text-sm font-bold text-[#0E9F9E]">
-                            SM
+                            AD
                         </div>
                         <div className="leading-tight">
-                            <p className="text-sm font-semibold text-slate-800">Usuário Logado</p>
-                            <p className="text-xs text-slate-400">Equipe Hospitalar</p>
+                            <p className="text-sm font-semibold text-slate-800">Admin</p>
+                            <p className="text-xs text-slate-400">Gerente</p>
                         </div>
                     </div>
                 </header>

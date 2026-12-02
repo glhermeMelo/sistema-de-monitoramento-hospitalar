@@ -11,7 +11,9 @@ import org.springframework.stereotype.Component;
 public class LeitoSeed implements CommandLineRunner {
 
     private static final Integer NUMERO_LEITO = 1;
+    private static final String CODIGO_LEITO = "A01";
     private static final String LOCALIZACAO_LEITO = "Quarto 101";
+    private static final String ALA_LEITO = "Ala A";
 
     private final LeitoRepository leitoRepository;
 
@@ -23,7 +25,15 @@ public class LeitoSeed implements CommandLineRunner {
     public void run(String... args) {
         if (leitoRepository.existsById(NUMERO_LEITO)) return;
 
-        leitoRepository.save(new Leito(NUMERO_LEITO, LOCALIZACAO_LEITO, StatusLeito.LIVRE, null));
-        System.out.println("[SEED] Leito " + NUMERO_LEITO + " criado (" + LOCALIZACAO_LEITO + ")");
+        leitoRepository.save(new Leito(
+                NUMERO_LEITO,
+                CODIGO_LEITO,
+                LOCALIZACAO_LEITO,
+                ALA_LEITO,
+                null,
+                StatusLeito.LIVRE,
+                null
+        ));
+        System.out.println("[SEED] Leito " + NUMERO_LEITO + " (" + CODIGO_LEITO + ") criado (" + LOCALIZACAO_LEITO + ")");
     }
 }
