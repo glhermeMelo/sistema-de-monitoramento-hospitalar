@@ -4,6 +4,7 @@ services:
     container_name: '${CONTAINER_APP_NAME}'
     ports:
       - '${APP_PORT}:8080'
+      - '${COAP_PORTA:-5683}:${COAP_PORTA:-5683}/udp'
     environment:
       - 'SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/${POSTGRES_DB_NAME}'
       - 'SPRING_DATASOURCE_USERNAME=${POSTGRES_USER}'
@@ -11,6 +12,8 @@ services:
       - 'SPRING_DOCKER_COMPOSE_ENABLED=false'
       - 'JWT_SECRET=${JWT_SECRET}'
       - 'JWT_ISSUER=${JWT_ISSUER}'
+      - 'COAP_PORTA=${COAP_PORTA:-5683}'
+      - 'COAP_SERVIDOR=${COAP_NOME_SERVIDOR:-smh-coap}'
     depends_on:
       db:
         condition: service_healthy

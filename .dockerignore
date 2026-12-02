@@ -4,3 +4,4 @@ target/
 .env
 *.log
 HELP.md
+Californium3.properties
