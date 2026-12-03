@@ -10,7 +10,7 @@ import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
-@RolesAllowed({"ADMIN", "MEDICO", "ENFERMAGEM"})
+@RolesAllowed({"ADMIN", "MEDICO", "ENFERMAGEM", "MANUTENCAO"})
 @RequestMapping("/api/v3/leitos/{numeroLeito}/leituras")
 public class LeituraAmbienteController {
     private final LeituraAmbienteService leituraAmbienteService;

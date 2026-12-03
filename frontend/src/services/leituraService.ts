@@ -8,6 +8,7 @@ export interface LeituraPacienteResponse {
     temperaturaCorporal: number;
     spo2: number;
     bpm: number;
+    bateria?: number;
 }
 
 export interface LeituraAmbienteResponse {
@@ -15,9 +16,13 @@ export interface LeituraAmbienteResponse {
     idSensor: number;
     numeroLeito: number;
     dataLeitura: string;
-    temperaturaAmbiente?: number;
-    umidade?: number;
-    [key: string]: unknown;
+    temperaturaAmbiente?: number | null;
+    umidadeAmbiente?: number | null;
+    pressaoAmbiente?: number | null;
+    indiceTvoc?: number | null;
+    indiceEco2?: number | null;
+    nivelRuido?: number | null;
+    nivelLuminosidade?: number | null;
 }
 
 export const leituraService = {

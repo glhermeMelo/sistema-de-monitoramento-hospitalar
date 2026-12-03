@@ -7,9 +7,14 @@ import {
     X,
     AlertTriangle,
     Loader2,
+    Activity,
 } from 'lucide-react';
 import { leitoService } from '../services/leitoService';
 import { pacienteService } from '../services/pacienteService';
+import {
+    leituraService,
+    type LeituraAmbienteResponse,
+} from '../services/leituraService';
 import { authService } from '../services/authService';
 import { extrairMensagemErro } from '../utils/errorHandler';
 import type { LeitoResponse, StatusLeito } from '../types/leito';
@@ -55,6 +60,14 @@ export function Leitos() {
     );
     const [leitoParaExcluir, setLeitoParaExcluir] =
         useState<LeitoResponse | null>(null);
+    const [leitoMonitorando, setLeitoMonitorando] =
+        useState<LeitoResponse | null>(null);
+
+    // Leituras de ambiente
+    const [leiturasAmbiente, setLeiturasAmbiente] = useState<
+        LeituraAmbienteResponse[]
+    >([]);
+    const [loadingAmbiente, setLoadingAmbiente] = useState(false);
 
     // Estados de formulário
     const [numeroLeito, setNumeroLeito] = useState('');
@@ -90,6 +103,46 @@ export function Leitos() {
     useEffect(() => {
         carregarDados();
     }, []);
+
+    useEffect(() => {
+        if (!leitoMonitorando) {
+            setLeiturasAmbiente([]);
+            return;
+        }
+
+        let ativo = true;
+
+        async function buscarLeiturasAmbiente(silencioso = false) {
+            if (!leitoMonitorando) return;
+            if (!silencioso) setLoadingAmbiente(true);
+            try {
+                const lista = await leituraService.listarPorLeito(
+                    leitoMonitorando.numeroLeito
+                );
+                if (!ativo) return;
+                const ordenadas = [...lista].sort(
+                    (a, b) =>
+                        new Date(a.dataLeitura).getTime() -
+                        new Date(b.dataLeitura).getTime()
+                );
+                setLeiturasAmbiente(ordenadas);
+            } catch {
+                if (ativo) setLeiturasAmbiente([]);
+            } finally {
+                if (ativo && !silencioso) setLoadingAmbiente(false);
+            }
+        }
+
+        buscarLeiturasAmbiente();
+        const interval = setInterval(() => buscarLeiturasAmbiente(true), 5000);
+
+        return () => {
+            ativo = false;
+            clearInterval(interval);
+        };
+    }, [leitoMonitorando]);
+
+    const ultimaLeituraAmbiente = leiturasAmbiente[leiturasAmbiente.length - 1];
 
     const alasDisponiveis = useMemo(() => {
         const setAlas = new Set(leitos.map((l) => l.localizacao).filter(Boolean));
@@ -353,33 +406,174 @@ export function Leitos() {
                                                 </p>
                                             </div>
 
-                                            {podeGerenciarLeitos && (
-                                                <div className="flex items-center gap-1.5">
-                                                    <button
-                                                        onClick={() => abrirModalEditar(leito)}
-                                                        title="Editar leito / Vincular paciente"
-                                                        className="cursor-pointer rounded-lg border border-slate-200 p-1.5 text-slate-600 transition-colors hover:bg-slate-100"
-                                                    >
-                                                        <SquarePen className="h-3.5 w-3.5" />
-                                                    </button>
-                                                    <button
-                                                        onClick={() => {
-                                                            setErroExclusao('');
-                                                            setLeitoParaExcluir(leito);
-                                                        }}
-                                                        title="Excluir leito"
-                                                        className="cursor-pointer rounded-lg bg-red-50 p-1.5 text-red-600 transition-colors hover:bg-red-100"
-                                                    >
-                                                        <Trash2 className="h-3.5 w-3.5" />
-                                                    </button>
-                                                </div>
-                                            )}
+                                            <div className="flex items-center gap-1.5">
+                                                <button
+                                                    onClick={() => setLeitoMonitorando(leito)}
+                                                    title="Monitorar ambiente do leito"
+                                                    className="cursor-pointer rounded-lg border border-teal-200 bg-teal-50/60 p-1.5 text-[#0E9F9E] transition-colors hover:bg-teal-100"
+                                                >
+                                                    <Activity className="h-3.5 w-3.5" />
+                                                </button>
+
+                                                {podeGerenciarLeitos && (
+                                                    <>
+                                                        <button
+                                                            onClick={() => abrirModalEditar(leito)}
+                                                            title="Editar leito / Vincular paciente"
+                                                            className="cursor-pointer rounded-lg border border-slate-200 p-1.5 text-slate-600 transition-colors hover:bg-slate-100"
+                                                        >
+                                                            <SquarePen className="h-3.5 w-3.5" />
+                                                        </button>
+                                                        <button
+                                                            onClick={() => {
+                                                                setErroExclusao('');
+                                                                setLeitoParaExcluir(leito);
+                                                            }}
+                                                            title="Excluir leito"
+                                                            className="cursor-pointer rounded-lg bg-red-50 p-1.5 text-red-600 transition-colors hover:bg-red-100"
+                                                        >
+                                                            <Trash2 className="h-3.5 w-3.5" />
+                                                        </button>
+                                                    </>
+                                                )}
+                                            </div>
                                         </div>
                                     </div>
                                 ))}
                             </div>
                         </section>
                     ))}
+                </div>
+            )}
+
+            {/* Modal: Monitoramento Ambiental do Leito */}
+            {leitoMonitorando && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                    <div className="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-xl">
+                        <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+                            <div>
+                                <h2 className="text-lg font-bold text-slate-900">
+                                    Ambiente — Leito{' '}
+                                    {String(leitoMonitorando.numeroLeito).padStart(2, '0')}
+                                </h2>
+                                <p className="text-xs text-slate-500">
+                                    {leitoMonitorando.localizacao} • Atualização automática a
+                                    cada 5s
+                                </p>
+                            </div>
+                            <button
+                                onClick={() => setLeitoMonitorando(null)}
+                                className="cursor-pointer rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                            >
+                                <X className="h-5 w-5" />
+                            </button>
+                        </div>
+
+                        {loadingAmbiente ? (
+                            <div className="flex h-44 items-center justify-center text-sm text-slate-500">
+                                <Loader2 className="mr-2 h-5 w-5 animate-spin text-[#0E9F9E]" />
+                                Carregando leituras ambientais...
+                            </div>
+                        ) : !ultimaLeituraAmbiente ? (
+                            <div className="rounded-xl border border-dashed border-slate-200 py-12 text-center">
+                                <p className="text-sm font-medium text-slate-600">
+                                    Nenhuma leitura ambiental registrada para este leito ainda.
+                                </p>
+                                <p className="mt-1 text-xs text-slate-400">
+                                    Assim que o sensor enviar dados via CoAP, as métricas serão
+                                    exibidas aqui.
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="space-y-4">
+                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                                    <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5">
+                                        <p className="text-xs text-slate-400">Temperatura</p>
+                                        <p className="mt-1 text-lg font-bold text-slate-900">
+                                            {ultimaLeituraAmbiente.temperaturaAmbiente != null
+                                                ? `${Number(
+                                                    ultimaLeituraAmbiente.temperaturaAmbiente
+                                                ).toFixed(1)} °C`
+                                                : '--'}
+                                        </p>
+                                    </div>
+
+                                    <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5">
+                                        <p className="text-xs text-slate-400">Umidade</p>
+                                        <p className="mt-1 text-lg font-bold text-slate-900">
+                                            {ultimaLeituraAmbiente.umidadeAmbiente != null
+                                                ? `${Number(
+                                                    ultimaLeituraAmbiente.umidadeAmbiente
+                                                ).toFixed(0)} %`
+                                                : '--'}
+                                        </p>
+                                    </div>
+
+                                    <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5">
+                                        <p className="text-xs text-slate-400">Pressão</p>
+                                        <p className="mt-1 text-lg font-bold text-slate-900">
+                                            {ultimaLeituraAmbiente.pressaoAmbiente != null
+                                                ? `${Number(
+                                                    ultimaLeituraAmbiente.pressaoAmbiente
+                                                ).toFixed(0)} hPa`
+                                                : '--'}
+                                        </p>
+                                    </div>
+
+                                    <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5">
+                                        <p className="text-xs text-slate-400">
+                                            Qualidade do Ar (eCO₂)
+                                        </p>
+                                        <p className="mt-1 text-lg font-bold text-slate-900">
+                                            {ultimaLeituraAmbiente.indiceEco2 != null
+                                                ? `${ultimaLeituraAmbiente.indiceEco2} ppm`
+                                                : '--'}
+                                        </p>
+                                    </div>
+
+                                    <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5">
+                                        <p className="text-xs text-slate-400">
+                                            Compostos (TVOC)
+                                        </p>
+                                        <p className="mt-1 text-lg font-bold text-slate-900">
+                                            {ultimaLeituraAmbiente.indiceTvoc != null
+                                                ? `${ultimaLeituraAmbiente.indiceTvoc} ppb`
+                                                : '--'}
+                                        </p>
+                                    </div>
+
+                                    <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5">
+                                        <p className="text-xs text-slate-400">
+                                            Ruído / Luminosidade
+                                        </p>
+                                        <p className="mt-1 text-sm font-bold text-slate-900">
+                                            {ultimaLeituraAmbiente.nivelRuido != null
+                                                ? `${Number(
+                                                    ultimaLeituraAmbiente.nivelRuido
+                                                ).toFixed(0)} dB`
+                                                : '--'}{' '}
+                                            /{' '}
+                                            {ultimaLeituraAmbiente.nivelLuminosidade != null
+                                                ? `${Number(
+                                                    ultimaLeituraAmbiente.nivelLuminosidade
+                                                ).toFixed(0)} lux`
+                                                : '--'}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="flex items-center justify-between text-xs text-slate-400">
+                                    <span>Sensor #{ultimaLeituraAmbiente.idSensor}</span>
+                                    <span>
+                                        Última atualização:{' '}
+                                        {new Date(
+                                            ultimaLeituraAmbiente.dataLeitura
+                                        ).toLocaleTimeString('pt-BR')}
+                                    </span>
+                                </div>
+                            </div>
+                        )}
+                    </div>
                 </div>
             )}
 
